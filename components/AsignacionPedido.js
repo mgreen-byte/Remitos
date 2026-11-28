@@ -28,6 +28,7 @@ export const ESTADOS_PEDIDO = {
   cancelado: ["Cancelados (internos)", "bg-stone-200 text-stone-500"],
   rechazado: ["Rechazado · reasignar", "bg-red-100 text-red-700"],
   retira: ["Retira el cliente / sin pedido", "bg-stone-200 text-stone-700"],
+  remitida: ["Remitidas sin pedido", "bg-stone-200 text-stone-700"],
   desestimado: ["Desestimados", "bg-stone-200 text-stone-600"],
 };
 const pat = (x) => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");

@@ -28,7 +28,7 @@ const ORDENES = {
   transporte: "Transporte",
   asignado: "Fecha de asignación",
 };
-const TABS = ["por_confirmar", "sin", "asignado", "falta_unidad", "aceptado", "en_ejecucion", "finalizado", "rechazado", "retira", "desestimado", "cancelado"];
+const TABS = ["por_confirmar", "sin", "asignado", "falta_unidad", "aceptado", "en_ejecucion", "finalizado", "rechazado", "remitida", "retira", "desestimado", "cancelado"];
 const TABS_SEL = ["por_confirmar", "sin", "asignado", "rechazado", "desestimado"]; // pestañas con selección (confirmar internos / desestimar órdenes)
 const TIPOS = [["todos", "Todos"], ["clientes", "Clientes"], ["traslados", "Traslados"], ["internos", "Internos"]];
 // Estado del interno → pestaña
@@ -92,7 +92,12 @@ function Pedidos({ profile }) {
 
   const filas = useMemo(() => ordenes.map((o) => {
     const r = resumenOrden(lineas[o.id] || [], o, plantas);
-    return { o, ...r, estado: estadoPedido(o, pedidos[o.id]) };
+    const p = pedidos[o.id];
+    let estado = estadoPedido(o, p);
+    // Ya remitida entera (sin saldo) y sin transporte pedido por la plataforma: no hay nada que asignar
+    const sinSaldo = (lineas[o.id] || []).length > 0 && (lineas[o.id] || []).every((l) => Number(l.saldo) <= 0);
+    if (sinSaldo && (estado === "sin" || estado === "rechazado")) estado = "remitida";
+    return { o, ...r, estado };
   }).filter((f) => f.ls.length), [ordenes, lineas, pedidos, plantas]);
 
   // Órdenes e internos juntos, filtrados por tipo
@@ -319,7 +324,11 @@ function Pedidos({ profile }) {
                 </div>
                 <div className="text-[13px] text-stone-700"><span className="text-stone-500">Carga en:</span> {f.deps.join(" · ")} <span className="text-stone-400">→</span> <span className="text-stone-500">Destinos:</span> {f.dest.join(" · ")}</div>
                 <div className="text-[12px] text-stone-500">{f.clientes.join(" · ")}</div>
-                <AsignacionPedido orden={o} lineas={lineas[o.id] || []} plantas={plantas} profile={profile} pedido={pedidos[o.id] || null} transportes={transportes} cc={cc} onCambio={cargar} />
+                {f.estado === "remitida" ? (
+                  <div className="text-[12.5px] text-stone-600">Ya está remitida entera y no tiene transporte pedido por la plataforma (por ejemplo, retiró el cliente). No hace falta asignar nada.</div>
+                ) : (
+                  <AsignacionPedido orden={o} lineas={lineas[o.id] || []} plantas={plantas} profile={profile} pedido={pedidos[o.id] || null} transportes={transportes} cc={cc} onCambio={cargar} />
+                )}
                 <div className="flex"><button onClick={() => setAbierto(abierto === o.id ? null : o.id)} className="text-[12px] text-sky-700 underline px-1 ml-auto">{abierto === o.id ? "Ocultar recorrido" : "Ver recorrido"}</button></div>
                 {abierto === o.id && <PedidoUnidad orden={o} lineas={lineas[o.id] || []} plantas={plantas} productos={productos} onCerrar={() => setAbierto(null)} />}
               </div>

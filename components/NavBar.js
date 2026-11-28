@@ -99,10 +99,13 @@ export default function NavBar({ profile, children }) {
         supabase.from("ordenes_carga").select("id").eq("estado", "activa").eq("retira_cliente", false).is("pedido_desestimado_at", null).gte("created_at", PEDIDOS_DESDE).limit(3000),
         supabase.from("pedidos_unidad").select("orden_id, interno_id, estado").limit(5000),
         supabase.from("pedidos_internos").select("id, estado").in("estado", ["pendiente", "confirmado"]).limit(3000),
-      ]).then(([o, p, pi]) => {
+        supabase.from("v_ordenes_lineas_saldo").select("orden_id").gt("saldo", 0).limit(20000),
+      ]).then(([o, p, pi, cs]) => {
         if (o.error || p.error) return;
         const est = Object.fromEntries((p.data || []).map((x) => [x.orden_id || x.interno_id, x.estado]));
-        const nOc = (o.data || []).filter((x) => !est[x.id] || est[x.id] === "rechazado").length;
+        const conSaldo = cs.error ? null : new Set((cs.data || []).map((x) => x.orden_id));
+        // Las ya remitidas enteras no piden transporte
+        const nOc = (o.data || []).filter((x) => (!est[x.id] || est[x.id] === "rechazado") && (!conSaldo || conSaldo.has(x.id))).length;
         const nPi = (pi.error ? [] : pi.data || []).filter((x) => x.estado === "pendiente" || !est[x.id] || est[x.id] === "rechazado").length;
         setAvisoPu(nOc + nPi);
       });
