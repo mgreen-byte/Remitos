@@ -127,6 +127,8 @@ function GenerarInner({ profile }) {
   const [nuevoChofer, setNuevoChofer] = useState(null);
   const [errorChofer, setErrorChofer] = useState("");
   const [nuevoTransp, setNuevoTransp] = useState(null);
+  // La orden tiene tildado "Retira el cliente" (lo decide Logística): transporte = RETIRA CLIENTE, CUIT del cliente (COT)
+  const [retiraCliente, setRetiraCliente] = useState(false);
   const [errorTransp, setErrorTransp] = useState("");
   const [destinoId, setDestinoId] = useState("");
   const [saving, setSaving] = useState(false);
@@ -526,10 +528,16 @@ function GenerarInner({ profile }) {
   const ordenCamion = useRef(null); // { id, transportista_id, chofer_id, chasis, acoplado }
   const traerCamionOrden = async (ordenId) => {
     ordenCamion.current = ordenId ? { id: ordenId } : null;
+    setRetiraCliente(false);
     if (!ordenId) return;
-    const { data: o } = await supabase.from("ordenes_carga").select("id, transportista_id, chofer_id, chasis, acoplado").eq("id", ordenId).maybeSingle();
+    const { data: o } = await supabase.from("ordenes_carga").select("id, transportista_id, chofer_id, chasis, acoplado, retira_cliente").eq("id", ordenId).maybeSingle();
     if (!o) return;
     ordenCamion.current = o;
+    if (o.retira_cliente) {
+      setRetiraCliente(true);
+      setNuevoTransp(null);
+      setRemito((r) => ({ ...r, transportistaId: "", transportista: "RETIRA CLIENTE", transpCuit: r.cuit ? fmtCuit(r.cuit) : "", transpDomicilio: up(r.domicilio || "") }));
+    }
     if (!o.transportista_id && !o.chofer_id && !o.chasis) return;
     const t = transportistas.find((x) => x.id === o.transportista_id);
     const c = choferes.find((x) => x.id === o.chofer_id);
@@ -707,9 +715,9 @@ function GenerarInner({ profile }) {
     iva: remito.iva,
     entregarEn: remito.entregarEn,
     gps: remito.gps,
-    transportista: remito.transportista,
-    transpCuit: remito.transpCuit,
-    transpDomicilio: remito.transpDomicilio,
+    transportista: retiraCliente ? "RETIRA CLIENTE" : remito.transportista,
+    transpCuit: retiraCliente ? remito.cuit : remito.transpCuit,
+    transpDomicilio: retiraCliente ? remito.domicilio : remito.transpDomicilio,
     chasis: remito.chasis,
     acoplado: remito.acoplado,
     chofer: remito.chofer,
@@ -728,6 +736,8 @@ function GenerarInner({ profile }) {
     if (esTraslado && sinEmpresa) return "Tu planta no tiene empresa asignada (MS Technologies o Stine Seed). Pedile al administrador que la complete en Administración → Plantas.";
     if (esTraslado && !destinoId) return "Elegí la planta de destino del traslado.";
     if (!remito.destinatario.trim()) return "Falta el destinatario.";
+    if (retiraCliente && (!String(remito.chofer || "").trim() || !String(remito.choferDni || "").replace(/\D/g, "") || !String(remito.chasis || "").trim()))
+      return "Retira el cliente: igual cargá el chofer (nombre y CUIL/DNI) y la patente del chasis.";
     if (!remito.provincia) return esTraslado ? "La planta de destino no tiene provincia cargada. Pedile al administrador que la complete en Administración → Plantas." : "Elegí la provincia de destino.";
     if (esTraslado && modoPallets) {
       const llenos = rangosCalc.filter((r) => r.productoId || String(r.desde).trim() || String(r.hasta).trim());
@@ -822,10 +832,10 @@ function GenerarInner({ profile }) {
       cliente_domicilio: remito.domicilio,
       cliente_iva: remito.iva,
       entregar_en: remito.entregarEn,
-      transportista_id: remito.transportistaId || null,
-      transportista_nombre: remito.transportista,
-      transportista_cuit: remito.transpCuit,
-      transportista_domicilio: remito.transpDomicilio,
+      transportista_id: retiraCliente ? null : remito.transportistaId || null,
+      transportista_nombre: retiraCliente ? "RETIRA CLIENTE" : remito.transportista,
+      transportista_cuit: retiraCliente ? remito.cuit : remito.transpCuit,
+      transportista_domicilio: retiraCliente ? remito.domicilio : remito.transpDomicilio,
       chofer_id: remito.choferId || null,
       chofer_nombre: remito.chofer,
       chofer_cuil: remito.choferDni,
@@ -1225,6 +1235,16 @@ function GenerarInner({ profile }) {
 
           <Paso n="4" {...P("4")} resumen={[remito.transportista, remito.chofer, remito.chasis].filter(Boolean).join(" · ")} titulo="Transporte" ayuda="Elegí de la lista o cargá los datos a mano. Los choferes nuevos quedan guardados para todos.">
             <div className="grid gap-8 md:grid-cols-2">
+              {retiraCliente ? (
+                <div className="space-y-2">
+                  <label className={lab}>Transportista</label>
+                  <div className="rounded-lg border border-stone-300 bg-stone-50 p-3 text-[13px] space-y-1">
+                    <div className="font-semibold text-stone-800">RETIRA CLIENTE</div>
+                    <div className="text-stone-600">Logística marcó en la orden que retira el cliente: no se elige transporte. Para la COT va como transportista el cliente (CUIT {remito.cuit ? fmtCuit(remito.cuit) : "—"}).</div>
+                    <div className="text-stone-600">Cargá igual el <b>chofer</b> y la <b>patente</b>.</div>
+                  </div>
+                </div>
+              ) : (
               <div className="space-y-3">
                 <div>
                   <label className={lab}>Transportista</label>
@@ -1274,6 +1294,7 @@ function GenerarInner({ profile }) {
                   </div>
                 )}
               </div>
+              )}
 
               <div className="space-y-3">
                 <div>
