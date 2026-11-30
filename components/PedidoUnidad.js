@@ -83,7 +83,7 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
       if (!vivo) return;
       const tramo = claves.map(() => null);
       ref.forEach((i, k) => { if (k > 0) tramo[i] = r.tramos[k - 1]; });
-      setKm({ tramo, total: r.tramos.reduce((a, b) => a + b, 0), estimado: r.estimado, faltan, cargando: false });
+      setKm({ tramo, total: r.tramos.reduce((a, b) => a + b, 0), estimado: r.estimado, tierra: r.tierra, osrm: r.fuente === "osrm", faltan, cargando: false });
       setRecorrido(linkRecorrido(pts));
     })();
     return () => { vivo = false; };
@@ -158,6 +158,8 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
         <div>Kms: {km.cargando ? <span className="text-stone-500">calculando…</span> : km.total != null ? <b>{fmt(km.total)} km{km.estimado ? " (estimado)" : ""}</b> : "—"}</div>
         {recorrido && <a href={corto || recorrido} target="_blank" rel="noreferrer" className="text-sky-700 underline">Ver recorrido en Google Maps{corto ? ` · ${corto.replace(/^https?:\/\//, "")}` : ""}</a>}
         {km.estimado && <div className="basis-full text-[12px] text-amber-700">No respondió el servicio de rutas: es una estimación en línea recta + 30%.</div>}
+        {km.tierra && <div className="basis-full text-[12px] text-amber-700">Algún tramo no tiene salida por ruta: incluye camino de tierra.</div>}
+        {km.osrm && <div className="basis-full text-[12px] text-amber-700">Calculado con el servicio de respaldo: puede incluir caminos de tierra.</div>}
         {km.faltan > 0 && !km.cargando && <div className="basis-full text-[12px] text-amber-700">{km.faltan} punto(s) sin ubicación de Maps: no entran en el cálculo.</div>}
       </div>
 

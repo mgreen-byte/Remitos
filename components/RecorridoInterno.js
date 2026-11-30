@@ -27,7 +27,7 @@ export default function RecorridoInterno({ pi, onCerrar }) {
       if (!vivo) return;
       const tramo = pts.map(() => null);
       ref.forEach((i, k) => { if (k > 0) tramo[i] = r.tramos[k - 1]; });
-      setKm({ tramo, total: r.tramos.reduce((a, b) => a + b, 0), estimado: r.estimado, faltan, cargando: false });
+      setKm({ tramo, total: r.tramos.reduce((a, b) => a + b, 0), estimado: r.estimado, tierra: r.tierra, osrm: r.fuente === "osrm", faltan, cargando: false });
       setLink(linkRecorrido(ok));
     })();
     return () => { vivo = false; };
@@ -63,6 +63,8 @@ export default function RecorridoInterno({ pi, onCerrar }) {
         {linkFinal && <a href={linkFinal} target="_blank" rel="noreferrer" className="text-sky-700 underline break-all">Ver recorrido en Google Maps · {linkFinal.replace(/^https?:\/\//, "")}</a>}
         {km.faltan > 0 && !km.cargando && <div className="text-[12px] text-amber-700">{km.faltan} punto(s) sin ubicación de Maps: no entran en el cálculo.</div>}
         {km.estimado && <div className="text-[12px] text-amber-700">No respondió el servicio de rutas: es una estimación en línea recta + 30%.</div>}
+        {km.tierra && <div className="text-[12px] text-amber-700">Algún tramo no tiene salida por ruta: incluye camino de tierra.</div>}
+        {km.osrm && <div className="text-[12px] text-amber-700">Calculado con el servicio de respaldo: puede incluir caminos de tierra.</div>}
         {pi.comentarios && <div className="text-[12.5px] bg-sky-50 border border-sky-200 rounded px-2 py-1">{pi.comentarios}</div>}
       </div>
       <div className="space-y-2">
