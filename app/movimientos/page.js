@@ -8,6 +8,7 @@ import NavBar from "@/components/NavBar";
 import { supabase } from "@/lib/supabaseClient";
 import { fmtFecha, fmtNum, fmtDocChofer, friendlyError, norm } from "@/lib/util";
 import { PEDIDOS_DESDE } from "@/lib/pedidosPortal";
+import { agrupar, usePlegados, usePref, CabeceraGrupo, BarraGrupos } from "@/components/GruposPlegables";
 
 export default function MovimientosPage() {
   return <AuthGuard roles={["admin", "logistica", "consulta"]}>{(profile) => <Movimientos profile={profile} />}</AuthGuard>;
@@ -95,6 +96,12 @@ function Movimientos({ profile }) {
   const visibles = conEstado.filter((x) =>
     (!f.faltan || (faltan(x) && !["cancelado", "desestimado"].includes(x.est))) && (!f.tipo || x.tipo === f.tipo) && (!f.estado || x.est === f.estado) && (!f.subsidiaria || (f.subsidiaria === "__sin" ? !x.subsidiaria : x.subsidiaria === f.subsidiaria)) &&
     (!f.texto || [x.numero, x.origen, x.destino, x.clientes, x.cam.transporte, x.cam.chofer, x.cam.chasis, x.cam.acoplado, remitosTxt(x), x.cuenta, x.categoria, x.area, x.obs_mov].some((t) => norm(t).includes(norm(f.texto)))));
+  const [agruparPor, setAgruparPor] = usePref("movAgrupar", "fecha");
+  const pl = usePlegados("movPlegados");
+  const ordenE = Object.keys(ESTADO);
+  const grupos = useMemo(() => agrupar([...visibles].sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")) || String(b.numero).localeCompare(String(a.numero))), agruparPor, { fechaDe: (x) => x.fecha, estadoDe: (x) => [x.est, ESTADO[x.est][0], ordenE.indexOf(x.est)] }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visibles, agruparPor]);
   const cuentaEst = (e) => conEstado.filter((x) => (!f.tipo || x.tipo === f.tipo) && x.est === e).length;
 
   const exportar = () => {
@@ -212,12 +219,16 @@ function Movimientos({ profile }) {
         {error && <div className="text-sm rounded p-3 border bg-red-50 border-red-200 text-red-700">{error}</div>}
         {cargando && <div className="text-sm text-stone-500">Cargando…</div>}
 
+        {visibles.length > 0 && <BarraGrupos por={agruparPor} setPor={setAgruparPor} grupos={grupos} pl={pl} />}
         <div className="rounded-lg border border-stone-200 bg-white overflow-hidden">
           <div className={`hidden lg:grid ${COLS} gap-3 px-3 py-2 bg-stone-50 border-b border-stone-200 text-[11px] font-semibold uppercase tracking-wide text-stone-500 items-center`}>
             <span>{puedeEditar && <input type="checkbox" checked={todosSel} onChange={(e) => setSel(e.target.checked ? new Set(visibles.map((x) => x.id)) : new Set())} className="w-4 h-4 align-middle" title="Seleccionar todos los visibles" />}</span>
             <span>Carga</span><span>Viaje</span><span>Recorrido · mercadería</span><span>Transporte</span><span>Contables</span><span>Estado</span><span />
           </div>
-          {visibles.map((x) => {
+          {grupos.map((g) => (
+            <div key={g.k}>
+            <CabeceraGrupo g={g} plegado={pl.plegados.has(g.k)} onClick={() => pl.alternar(g.k)} />
+            {!pl.plegados.has(g.k) && g.xs.map((x) => {
             const [tt, tc] = TIPO[x.tipo];
             const [et, ec] = ESTADO[x.est];
             const ab = abiertos.has(x.id);
@@ -299,6 +310,8 @@ function Movimientos({ profile }) {
               </div>
             );
           })}
+            </div>
+          ))}
           {!cargando && !visibles.length && <div className="p-4 text-[13px] text-stone-500">No hay movimientos con esos filtros.</div>}
         </div>
       </div>

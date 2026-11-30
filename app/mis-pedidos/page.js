@@ -11,6 +11,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { fmtFecha, fmtNum, friendlyError, fmtDocChofer } from "@/lib/util";
 import { TIPOS_UNIDAD } from "@/lib/pedidoUnidad";
 import { tieneUnidad, lineasConDestino } from "@/lib/pedidosPortal";
+import { agrupar, usePlegados, usePref, CabeceraGrupo, BarraGrupos } from "@/components/GruposPlegables";
 
 export default function MisPedidosPage() {
   return <AuthGuard roles={["transportista"]}>{(profile) => <MisPedidos profile={profile} />}</AuthGuard>;
@@ -19,7 +20,7 @@ export default function MisPedidosPage() {
 const pat = (x) => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const lugar = (l) => [l.localidad, l.provincia].filter(Boolean).join(", ") || l.domicilio || "";
 const corto = (n) => String(n || "").split("|")[0].replace(/^(DEP[OÓ]SITO|PLANTA|ESTANCIA)\s+/i, "").replace(/["“”]/g, "").trim();
-const ORDENES = { carga: "Fecha de carga", carga_desc: "Fecha de carga (últimas primero)", numero: "Número de orden", estado: "Pendientes primero", transporte: "Transporte" };
+const ORDENES = { carga_desc: "Fecha de carga (más recientes arriba)", carga: "Fecha de carga (más viejas arriba)", numero: "Número de orden", estado: "Pendientes primero", transporte: "Transporte" };
 const PESO = { asignado: 0, falta: 1, aceptado: 2, en_viaje: 3, rechazado: 4, finalizado: 5, cancelado: 6 };
 const inp = "w-full border border-stone-300 rounded-md px-3 py-2 text-[15px] sm:text-sm bg-white";
 
@@ -34,7 +35,7 @@ function MisPedidos({ profile }) {
   const [misT, setMisT] = useState([]); // razones sociales del usuario
   useEffect(() => { supabase.rpc("mis_transportes").then(({ data }) => setMisT(data || [])); }, []);
   const eligeRS = misT.length > 1;
-  const [orden, setOrden] = useState(() => { try { return localStorage.getItem("misPedidosOrden") || "carga"; } catch { return "carga"; } });
+  const [orden, setOrden] = useState(() => { try { return localStorage.getItem("misPedidosOrden2") || "carga_desc"; } catch { return "carga_desc"; } });
 
   const cargar = useCallback(async () => {
     const { data, error: e } = await supabase.rpc("mis_pedidos");
@@ -91,15 +92,15 @@ function MisPedidos({ profile }) {
   }, [lista, orden, filtro]);
   const [abiertos, setAbiertos] = useState(() => new Set());
   const abrir = (id) => setAbiertos((s0) => { const n = new Set(s0); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const grupoDe = (x) => {
-    const f = x.orden.fecha_carga;
-    if (!f) return "Sin fecha de carga";
-    if (f < hoy) return `${fmtFecha(f)} · ya pasó`;
-    if (f === hoy) return "Hoy";
-    if (f === manana) return "Mañana";
-    return fmtFecha(f);
-  };
-  const cambiarOrden = (v) => { setOrden(v); try { localStorage.setItem("misPedidosOrden", v); } catch {} };
+  const ETQ_EST = { asignado: "Para responder", falta: "Falta la unidad", aceptado: "Programados", en_viaje: "En viaje", rechazado: "Rechazados", finalizado: "Entregados", cancelado: "Cancelados por Stine" };
+  const [agruparPor, setAgruparPor] = usePref("misPedidosAgrupar", "fecha");
+  const pl = usePlegados("misPedidosPlegados");
+  const grupos = useMemo(() => {
+    if (agruparPor === "fecha" && !["carga", "carga_desc"].includes(orden)) return [{ k: "", t: "", xs: ordenada }];
+    return agrupar(ordenada, agruparPor, { fechaDe: (x) => x.orden.fecha_carga, estadoDe: (x) => [est(x), ETQ_EST[est(x)] || est(x), PESO[est(x)] ?? 9] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ordenada, agruparPor, orden]);
+  const cambiarOrden = (v) => { setOrden(v); try { localStorage.setItem("misPedidosOrden2", v); } catch {} };
 
   const abrirUnidad = (x) => setForm({ id: x.pedido.id, modo: "unidad", nombre: x.orden.chofer?.nombre || "", doc: x.orden.chofer?.dni || "", soloDni: /^\d{7,8}$/.test(x.orden.chofer?.dni || ""), chasis: x.orden.chasis || "", acoplado: x.orden.acoplado || "", tipo: x.pedido.tipo_equipo || x.orden.tipo_unidad || "", rs: x.pedido.transportista_id });
   const responder = async (args) => {
@@ -174,8 +175,12 @@ function MisPedidos({ profile }) {
         {cargando && <div className="text-sm text-stone-500">Cargando…</div>}
         {!cargando && !lista.length && !error && <div className="panel p-5 text-sm text-stone-500">No tenés pedidos pendientes.</div>}
 
+        {ordenada.length > 0 && <BarraGrupos por={agruparPor} setPor={setAgruparPor} grupos={grupos.filter((g) => g.k)} pl={pl} />}
         {ordenada.length > 0 && <div className="rounded-lg border border-stone-200 bg-white overflow-hidden">
-          {ordenada.map((x, ix) => {
+          {grupos.map((gr) => (
+          <div key={gr.k || "todo"}>
+          {gr.k && <CabeceraGrupo g={gr} plegado={pl.plegados.has(gr.k)} onClick={() => pl.alternar(gr.k)} />}
+          {!(gr.k && pl.plegados.has(gr.k)) && gr.xs.map((x) => {
             const { pedido: p, orden: o } = x;
             const pi = x.tipo === "interno" ? x.interno : null;
             const ls = lineasConDestino(o, x.lineas, plantasD);
@@ -193,15 +198,12 @@ function MisPedidos({ profile }) {
             const fc = o.fecha_carga;
             const atras = fc && fc < hoy && ["asignado", "falta"].includes(e);
             const fechaTxt = !fc ? "" : fc === hoy ? "HOY" : fc === manana ? "Mañana" : fmtFecha(fc);
-            const g = grupoDe(x);
-            const gPrev = ix > 0 && ["carga", "carga_desc"].includes(orden) ? grupoDe(ordenada[ix - 1]) : null;
             const desde = pi ? nombrePunto(pi.carga) : (deps[0] || "—") + (deps.length > 1 ? ` +${deps.length - 1}` : "");
             const hasta = pi ? nombrePunto(pi.descarga) + ((pi.paradas || []).length ? ` (+${pi.paradas.length} parada${pi.paradas.length > 1 ? "s" : ""})` : "") : (dest[0] || "—") + (dest.length > 1 ? ` +${dest.length - 1}` : "");
             const cargaCorta = pi ? cargaTexto(pi) : `${fmtNum(u)} u.${kg ? ` · ${fmtNum(Math.round(kg))} kg` : ""}`;
             const barra = e === "asignado" ? "border-l-amber-400" : e === "falta" ? "border-l-lime-500" : e === "aceptado" ? "border-l-emerald-500" : e === "en_viaje" ? "border-l-indigo-500" : e === "cancelado" ? "border-l-red-500" : "border-l-transparent";
             return (
               <div key={p.id}>
-              {["carga", "carga_desc"].includes(orden) && g !== gPrev && <div className={`px-3 py-1.5 text-[12px] font-semibold border-b border-stone-200 ${/ya pasó/.test(g) ? "bg-stone-100 text-stone-500" : g === "Hoy" ? "bg-emerald-50 text-emerald-800" : "bg-stone-50 text-stone-600"}`}>{g}</div>}
               <div className={`border-b border-stone-100 border-l-4 ${barra} ${ab ? "bg-stone-50/70" : ""}`}>
                 <button type="button" onClick={() => abrir(p.id)} className="w-full text-left px-3 py-2.5 active:bg-stone-100 hover:bg-emerald-50/40 flex items-start gap-2">
                   <div className="flex-1 min-w-0">
@@ -333,6 +335,8 @@ function MisPedidos({ profile }) {
               </div>
             );
           })}
+          </div>
+          ))}
         </div>}
       </div>
     </NavBar>

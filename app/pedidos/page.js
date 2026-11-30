@@ -7,6 +7,7 @@ import NavBar from "@/components/NavBar";
 import PedidoUnidad from "@/components/PedidoUnidad";
 import RecorridoInterno from "@/components/RecorridoInterno";
 import AsignacionPedido, { ESTADOS_PEDIDO } from "@/components/AsignacionPedido";
+import { agrupar, usePlegados, usePref, CabeceraGrupo, BarraGrupos } from "@/components/GruposPlegables";
 import { ccAvisos } from "@/components/AvisoOrden";
 import { supabase } from "@/lib/supabaseClient";
 import { traerTodo } from "@/lib/despachos";
@@ -21,8 +22,8 @@ export default function PedidosPage() {
 
 const hoyAR = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
 const ORDENES = {
-  carga: "Fecha de carga (próximas primero)",
-  carga_desc: "Fecha de carga (últimas primero)",
+  carga_desc: "Fecha de carga (más recientes arriba)",
+  carga: "Fecha de carga (más viejas arriba)",
   numero: "Número de orden",
   creada: "Recién cargadas primero",
   transporte: "Transporte",
@@ -45,7 +46,7 @@ function Pedidos({ profile }) {
   const [cc, setCc] = useState("");
   const [tab, setTab] = useState("sin");
   const [busca, setBusca] = useState("");
-  const [orden, setOrden] = useState(() => { try { return localStorage.getItem("pedidosOrden") || "carga"; } catch { return "carga"; } });
+  const [orden, setOrden] = useState(() => { try { return localStorage.getItem("pedidosOrden2") || "carga_desc"; } catch { return "carga_desc"; } });
   const [abierto, setAbierto] = useState(null); // orden con el recorrido desplegado
   const [cargando, setCargando] = useState(true);
   const [msg, setMsg] = useState(null);
@@ -125,7 +126,7 @@ function Pedidos({ profile }) {
   const textoBusca = (x) => (x.k === "o"
     ? [x.f.o.numero, ...x.f.clientes, ...x.f.dest, ...x.f.deps, nomT(pedidos[x.f.o.id]?.transportista_id)]
     : [x.pi.numero, x.pi.area, x.pi.solicitante_nombre, x.pi.carga?.nombre, x.pi.descarga?.nombre, lugarTexto(x.pi.carga), lugarTexto(x.pi.descarga), x.pi.tipo_carga, nomT(x.pi.pedido?.transportista_id)]);
-  const visibles = ordenar(items.filter((x) => x.estado === tab && (!busca || textoBusca(x).some((t) => norm(t).includes(norm(busca))))));
+  const visibles = ordenar(items.filter((x) => (tab === "todos" || x.estado === tab) && (!busca || textoBusca(x).some((t) => norm(t).includes(norm(busca))))));
   const [sel, setSel] = useState(new Set());
   useEffect(() => setSel(new Set()), [tab]);
   const conSel = TABS_SEL.includes(tab);
@@ -169,7 +170,7 @@ function Pedidos({ profile }) {
     setSel(new Set());
     cargar();
   };
-  const cambiarOrden = (v) => { setOrden(v); try { localStorage.setItem("pedidosOrden", v); } catch {} };
+  const cambiarOrden = (v) => { setOrden(v); try { localStorage.setItem("pedidosOrden2", v); } catch {} };
   const cambiarTipo = (v) => { setTipo(v); try { localStorage.setItem("pedidosTipo", v); } catch {} };
   const cancelarInterno = async () => {
     const { error } = await supabase.rpc("cancelar_pedido_interno", { p_id: cancelarPi.id, p_motivo: cancelarPi.motivo || "" });
@@ -323,21 +324,13 @@ function Pedidos({ profile }) {
   const hoy = hoyAR();
   const manana = new Date(Date.now() + 864e5).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
   const cerrado = (x) => ["finalizado", "cancelado", "remitida", "retira", "desestimado"].includes(x.estado);
-  const grupoDe = (x) => {
-    const f = datos(x).fecha;
-    if (!f) return "Sin fecha de carga";
-    if (f < hoy) return cerrado(x) ? fmtFecha(f) : "Atrasados";
-    if (f === hoy) return "Hoy";
-    if (f === manana) return "Mañana";
-    return fmtFecha(f);
-  };
+  const [agruparPor, setAgruparPor] = usePref("pedidosAgrupar", "fecha");
+  const pl = usePlegados("pedidosPlegados");
   const grupos = useMemo(() => {
-    if (!["carga", "carga_desc"].includes(orden)) return [["", visibles]];
-    const m = new Map();
-    for (const x of visibles) { const g = grupoDe(x); if (!m.has(g)) m.set(g, []); m.get(g).push(x); }
-    return [...m.entries()];
+    if (agruparPor === "fecha" && !["carga", "carga_desc"].includes(orden)) return [{ k: "", t: "", xs: visibles }];
+    return agrupar(visibles, agruparPor, { fechaDe: (x) => datos(x).fecha, estadoDe: (x) => [x.estado, (ESTADOS_PEDIDO[x.estado] || [x.estado])[0], TABS.indexOf(x.estado)] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibles, orden]);
+  }, [visibles, orden, agruparPor]);
   const mas = (xs) => (xs.length > 1 ? ` +${xs.length - 1}` : "");
   const resumenFila = (x) => {
     if (x.k === "o") {
@@ -448,9 +441,9 @@ function Pedidos({ profile }) {
         </div>
 
         <div className="flex flex-wrap gap-1">
-          {TABS.filter((k) => cuenta(k) > 0 || ["sin", "asignado", "aceptado"].includes(k) || k === tab).map((k) => [k, ESTADOS_PEDIDO[k]]).map(([k, [t]]) => (
+          {["todos", ...TABS.filter((k) => cuenta(k) > 0 || ["sin", "asignado", "aceptado"].includes(k) || k === tab)].map((k) => [k, k === "todos" ? ["Todos"] : ESTADOS_PEDIDO[k]]).map(([k, [t]]) => (
             <button key={k} onClick={() => setTab(k)} className={`px-2.5 py-1.5 rounded-md text-[12.5px] font-medium border ${tab === k ? "bg-emerald-700 text-white border-emerald-700" : "bg-white text-stone-700 border-stone-300"}`}>
-              {t} ({cuenta(k)})
+              {t} ({k === "todos" ? items.length : cuenta(k)})
             </button>
           ))}
         </div>
@@ -485,6 +478,7 @@ function Pedidos({ profile }) {
         {cargando && <div className="text-sm text-stone-500">Cargando…</div>}
         {!cargando && !visibles.length && <div className="panel p-5 text-sm text-stone-500">No hay pedidos en esta pestaña.</div>}
 
+        {visibles.length > 0 && <BarraGrupos por={agruparPor} setPor={setAgruparPor} grupos={grupos.filter((g) => g.k)} pl={pl} />}
         {visibles.length > 0 && (
           <div className="rounded-lg border border-stone-200 bg-white overflow-hidden">
             <div className="hidden lg:grid grid-cols-[22px_82px_140px_minmax(0,1fr)_110px_180px_140px_14px] gap-3 px-3 py-2 bg-stone-50 border-b border-stone-200 text-[11px] font-semibold uppercase tracking-wide text-stone-500">
@@ -497,10 +491,10 @@ function Pedidos({ profile }) {
               <span>Estado</span>
               <span />
             </div>
-            {grupos.map(([g, xs]) => (
-              <div key={g}>
-                {g && <div className={`px-3 py-1.5 text-[11.5px] font-semibold border-b border-stone-200 ${g === "Atrasados" ? "bg-red-50 text-red-700" : g === "Hoy" ? "bg-emerald-50 text-emerald-800" : "bg-stone-50 text-stone-600"}`}>{g} <span className="font-normal text-stone-400">({xs.length})</span></div>}
-                {xs.map((x) => fila(x))}
+            {grupos.map((g) => (
+              <div key={g.k || "todo"}>
+                {g.k && <CabeceraGrupo g={g} plegado={pl.plegados.has(g.k)} onClick={() => pl.alternar(g.k)} />}
+                {!(g.k && pl.plegados.has(g.k)) && g.xs.map((x) => fila(x))}
               </div>
             ))}
           </div>
