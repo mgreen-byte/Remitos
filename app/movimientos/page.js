@@ -7,16 +7,16 @@ import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
 import { supabase } from "@/lib/supabaseClient";
 import { fmtFecha, fmtNum, fmtDocChofer, friendlyError, norm } from "@/lib/util";
-import { PEDIDOS_DESDE } from "@/lib/pedidosPortal";
 import { agrupar, usePlegados, usePref, CabeceraGrupo, BarraGrupos } from "@/components/GruposPlegables";
 
 export default function MovimientosPage() {
   return <AuthGuard roles={["admin", "logistica", "consulta"]}>{(profile) => <Movimientos profile={profile} />}</AuthGuard>;
 }
 
-const TIPO = { cliente: ["Cliente", "bg-emerald-100 text-emerald-800"], traslado: ["Traslado", "bg-violet-100 text-violet-800"], interno: ["Interno", "bg-teal-100 text-teal-800"] };
+const TIPO = { cliente: ["Cliente", "bg-emerald-100 text-emerald-800"], traslado: ["Traslado", "bg-violet-100 text-violet-800"], interno: ["Interno", "bg-teal-100 text-teal-800"], suelto: ["Remito suelto", "bg-stone-200 text-stone-700"] };
 // Estado del viaje (mismo criterio que Pedidos de unidad)
 function estadoMov(x) {
+  if (x.k === "r") return "suelto";
   const pu = x.pedido;
   if (x.k === "i") {
     if (x.interno_estado === "cancelado") return "cancelado";
@@ -45,6 +45,7 @@ const ESTADO = {
   finalizado: ["Finalizado", "bg-stone-200 text-stone-700"],
   retira: ["Retira el cliente", "bg-stone-100 text-stone-600"],
   desestimado: ["Desestimado", "bg-stone-100 text-stone-500"],
+  suelto: ["Remito suelto", "bg-stone-100 text-stone-600"],
   cancelado: ["Cancelado", "bg-stone-100 text-stone-500"],
 };
 const hoy = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
@@ -65,11 +66,12 @@ const camion = (x) => {
 };
 
 function Movimientos({ profile }) {
-  const [f, setF] = useState({ desde: PEDIDOS_DESDE.slice(0, 10), hasta: hoy(), tipo: "", estado: "", texto: "", subsidiaria: "" });
+  const [f, setF] = useState({ desde: "", hasta: "", tipo: "", estado: "", texto: "", subsidiaria: "" });
   const [rows, setRows] = useState([]);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
   const puedeEditar = ["admin", "logistica"].includes(profile.rol);
+  const esAdmin = profile.rol === "admin";
   const [abiertos, setAbiertos] = useState(() => new Set());
   const abrir = (id) => setAbiertos((s0) => { const n = new Set(s0); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const [listas, setListas] = useState([]);
@@ -154,7 +156,8 @@ function Movimientos({ profile }) {
   };
   const guardarLote = async () => {
     const datos = Object.fromEntries(Object.entries(lote).filter(([, v]) => v !== "").map(([k, v]) => [k, v === "__vaciar" ? "" : v]));
-    const items = visibles.filter((x) => sel.has(x.id));
+    const items = visibles.filter((x) => sel.has(x.id) && x.k !== "r");
+    if (!items.length) return setMsg({ tipo: "error", texto: "Los remitos sueltos no llevan datos contables propios (usan la regla fija)." });
     if (await guardar(items, datos)) { setSel(new Set()); setLote({}); }
   };
   const alternar = (id) => setSel((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -170,7 +173,7 @@ function Movimientos({ profile }) {
         <header>
           <h1 className="text-[22px] font-semibold text-stone-900">Movimientos</h1>
           <details className="text-stone-500 text-[13px] mt-0.5"><summary className="cursor-pointer select-none">¿Qué es?</summary>
-            <p className="mt-1">Todos los viajes (órdenes a clientes, traslados y pedidos internos) desde el {fmtFecha(PEDIDOS_DESDE.slice(0, 10))}: estado, recorrido, carga, camión, remitos y datos contables. Una línea por viaje; tocála para ver el detalle{puedeEditar ? " y completar o corregir datos" : ""}. Datos contables: los internos usan los del pedido; órdenes y traslados, los de Administración → Reglas contables, salvo que se carguen a mano en el viaje. Base para el control de facturación de los transportes.</p>
+            <p className="mt-1">Todos los viajes, desde siempre: órdenes a clientes, traslados, pedidos internos y remitos sueltos (sin orden del sistema, agrupados por el N° de orden escrito en el remito). Con las fechas vacías se ve todo; filtrá por fecha de carga si querés acotar. Muestra estado, recorrido, carga, camión, remitos y datos contables. Una línea por viaje; tocála para ver el detalle{puedeEditar ? " y completar o corregir datos" : ""}. Datos contables: los internos usan los del pedido; órdenes y traslados, los de Administración → Reglas contables, salvo que se carguen a mano en el viaje. Base para el control de facturación de los transportes.</p>
           </details>
         </header>
 
@@ -179,7 +182,7 @@ function Movimientos({ profile }) {
           <div><label className={lab}>Hasta</label><input type="date" value={f.hasta} onChange={(e) => setF({ ...f, hasta: e.target.value })} className={inp} /></div>
           <div><label className={lab}>Tipo</label>
             <select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })} className={inp}>
-              <option value="">Todos</option><option value="cliente">Clientes</option><option value="traslado">Traslados</option><option value="interno">Internos</option>
+              <option value="">Todos</option><option value="cliente">Clientes</option><option value="traslado">Traslados</option><option value="interno">Internos</option><option value="suelto">Remitos sueltos</option>
             </select>
           </div>
           <div><label className={lab}>Estado</label>
@@ -245,7 +248,7 @@ function Movimientos({ profile }) {
                   <span className={`hidden lg:block tabular-nums ${x.fecha === hoyS ? "text-emerald-700 font-semibold" : "text-stone-700"}`}>{x.fecha ? fmtFecha(x.fecha) : "—"}</span>
                   <span className="hidden lg:block min-w-0">
                     <b className="block truncate">{x.numero}</b>
-                    <span className={`text-[10.5px] rounded px-1 py-px ${tc}`}>{tt}</span>{x.area && <span className="text-[11px] text-stone-500"> {x.area}</span>}
+                    <span className={`text-[10.5px] rounded px-1 py-px ${tc}`}>{x.k === "r" && x.orden_externa ? "Orden anterior" : tt}</span>{x.area && <span className="text-[11px] text-stone-500"> {x.area}</span>}
                   </span>
                   <span className="hidden lg:block min-w-0">
                     <span className="block truncate" title={`${x.origen || ""} → ${x.destino || ""}`}>{x.origen || "—"} <span className="text-stone-400">→</span> {x.destino || "—"}</span>
@@ -268,7 +271,7 @@ function Movimientos({ profile }) {
                 {ab && (
                   <div className="mx-3 mb-3 rounded-md border border-stone-200 bg-white p-3 grid lg:grid-cols-2 gap-4 text-[13px]">
                     <div className="space-y-1.5">
-                      <div>{x.k === "o" ? <a href={`/ordenes?oc=${encodeURIComponent(x.numero)}`} className="text-sky-700 underline">Abrir la orden {x.numero}</a> : <a href="/pedidos?tipo=interno" className="text-sky-700 underline">Ver en Pedidos de unidad</a>}</div>
+                      <div>{x.k === "r" ? <span className="text-stone-600">{x.orden_externa ? <>Orden <b>{x.orden_externa}</b> · anterior al sistema (no está cargada)</> : "Remito sin orden de carga"}</span> : x.k === "o" ? <a href={`/ordenes?oc=${encodeURIComponent(x.numero)}`} className="text-sky-700 underline">Abrir la orden {x.numero}</a> : <a href="/pedidos?tipo=interno" className="text-sky-700 underline">Ver en Pedidos de unidad</a>}</div>
                       <div><span className="text-stone-500">Recorrido:</span> {x.origen || "—"} → {x.destino || "—"}</div>
                       {x.clientes && <div><span className="text-stone-500">Clientes:</span> {x.clientes}</div>}
                       <div><span className="text-stone-500">Carga:</span> {cargaTxt(x) || "—"}</div>
@@ -280,7 +283,9 @@ function Movimientos({ profile }) {
                       {x.observaciones && <div className="text-[12.5px] bg-sky-50 border border-sky-200 rounded px-2 py-1">{x.observaciones}</div>}
                       {x.mov_editado_at && <div className="text-[11.5px] text-stone-400">Editado por {x.mov_editado_por} · {new Date(x.mov_editado_at).toLocaleString("es-AR")}</div>}
                     </div>
-                    {puedeEditar ? (
+                    {x.k === "r" ? (
+                      esAdmin ? <OrdenSuelta x={x} onGuardado={cargar} setMsg={setMsg} /> : <div className="text-[12.5px] text-stone-500">Remito sin orden del sistema. El N° de orden de carga lo puede escribir o corregir el administrador.</div>
+                    ) : puedeEditar ? (
                       <div className="space-y-2">
                         <div className="font-medium text-stone-700">Completar / corregir</div>
                         <div className="grid grid-cols-2 gap-2">
@@ -316,5 +321,41 @@ function Movimientos({ profile }) {
         </div>
       </div>
     </NavBar>
+  );
+}
+
+// Remitos sueltos: el Admin escribe o corrige el N° de orden de carga (órdenes anteriores al sistema)
+function OrdenSuelta({ x, onGuardado, setMsg }) {
+  const [orden, setOrden] = useState(x.orden_externa || "");
+  const [elegidos, setElegidos] = useState(() => new Set((x.remitos || []).map((r) => r.id)));
+  const [guardando, setGuardando] = useState(false);
+  const rem = x.remitos || [];
+  const guardar = async () => {
+    if (!elegidos.size) return setMsg({ tipo: "error", texto: "Elegí al menos un remito." });
+    setGuardando(true);
+    const { data, error } = await supabase.rpc("fijar_orden_remitos", { p_remitos: [...elegidos], p_orden: orden });
+    setGuardando(false);
+    if (error) return setMsg({ tipo: "error", texto: /fijar_orden_remitos/.test(error.message || "") ? "Falta correr migration_81.sql en Supabase." : friendlyError(error) });
+    setMsg({ tipo: "ok", texto: `N° de orden guardado en ${data} remito(s).` });
+    onGuardado();
+  };
+  return (
+    <div className="space-y-2">
+      <div className="font-medium text-stone-700">N° de orden de carga (anterior al sistema)</div>
+      <input value={orden} onChange={(e) => setOrden(e.target.value.toUpperCase())} placeholder="Ej.: OC-MI-450" className="border border-stone-300 rounded-md px-2.5 py-1.5 text-[13px] bg-white w-full font-mono" />
+      {rem.length > 1 && (
+        <div className="space-y-1">
+          <div className="text-[11.5px] text-stone-500">Aplicar a:</div>
+          {rem.map((r) => (
+            <label key={r.id} className="flex items-center gap-2 text-[12.5px]">
+              <input type="checkbox" checked={elegidos.has(r.id)} onChange={() => setElegidos((s0) => { const n = new Set(s0); n.has(r.id) ? n.delete(r.id) : n.add(r.id); return n; })} />
+              <span className="font-mono">{r.numero}</span><span className="text-stone-500">{r.fecha ? fmtFecha(r.fecha) : ""} · {r.cliente || ""}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      <div className="text-[11.5px] text-stone-500">Los remitos con el mismo N° se juntan en una fila. Si el número es de una orden cargada en el sistema, pasan a esa orden. Queda guardado en el remito (sale si se vuelve a imprimir). Vacío = sin orden.</div>
+      <button disabled={guardando} onClick={guardar} className="px-3 py-1.5 rounded-md bg-emerald-700 text-white text-[13px] disabled:opacity-40">{guardando ? "Guardando…" : "Guardar"}</button>
+    </div>
   );
 }
