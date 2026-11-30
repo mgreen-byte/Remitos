@@ -1,5 +1,6 @@
 "use client";
 
+import InternosPlanta, { useInternosPlanta } from "@/components/InternosPlanta";
 import PedidoUnidad from "@/components/PedidoUnidad";
 import { confirmar } from "@/lib/confirmar";
 import { descargarOrdenPdf } from "@/lib/ordenPdf";
@@ -79,7 +80,10 @@ function OrdenesInner({ profile }) {
   const [anulando, setAnulando] = useState(null);
   const [renglones, setRenglones] = useState(null); // renglones de remitos sin vincular a una línea
   const [sueltos, setSueltos] = useState(null); // remitos con número de orden y sin vincular
-  const [vista, setVista] = useState("clientes"); // clientes | traslados
+  const [vista, setVista] = useState("clientes"); // clientes | traslados | internos
+  const internosPl = useInternosPlanta();
+  const [piLink, setPiLink] = useState(null);
+  useEffect(() => { const pi = new URLSearchParams(window.location.search).get("pi"); if (pi) { setVista("internos"); setPiLink(pi); } }, []);
   const [nuevoT, setNuevoT] = useState(null); // {origen, destino}
   const [lineaT, setLineaT] = useState(null); // {ordenId, lineaId|null, producto_id, lote_texto, cantidad, prioridad}
   const [lotesOrigen, setLotesOrigen] = useState([]);
@@ -628,6 +632,27 @@ function OrdenesInner({ profile }) {
       </NavBar>
     );
 
+  const nInternos = (internosPl.lista || []).filter((x) => !(x.remitos_vinc || []).some((r) => r.estado !== "anulado")).length;
+  const tabsVista = (
+    <div className="flex flex-wrap gap-2">
+      {[["clientes", "Despacho a clientes"], ["traslados", "Traslados entre plantas"], ["internos", "Pedidos internos"]].map(([k, t]) => (
+        <button key={k} onClick={() => { setVista(k); if (k === "traslados" && orden.startsWith("cli_")) setOrden("pend"); setAbierta(null); setEdit(null); setLineaT(null); }} className={`px-4 py-2 rounded-md text-[13.5px] border ${vista === k ? "bg-emerald-700 text-white border-emerald-700" : "border-stone-300 text-stone-700 hover:bg-stone-50"}`}>
+          {t}{k === "internos" && nInternos > 0 && <span className={`ml-1.5 text-[11px] rounded-full px-1.5 ${vista === k ? "bg-white/25" : "bg-amber-100 text-amber-800"}`}>{nInternos}</span>}
+        </button>
+      ))}
+    </div>
+  );
+  if (vista === "internos")
+    return (
+      <NavBar profile={profile}>
+        <div className="max-w-6xl mx-auto p-6 space-y-5">
+          <h1 className="text-[22px] font-semibold">Pedidos internos</h1>
+          {tabsVista}
+          <InternosPlanta profile={profile} datos={internosPl} resaltar={piLink} />
+        </div>
+      </NavBar>
+    );
+
   const plantasEditables = poderAdmin ? plantas : plantas.filter((p) => p.id === miPlanta);
 
   return (
@@ -640,11 +665,7 @@ function OrdenesInner({ profile }) {
           </p>
         </div>
 
-        <div className="flex gap-2">
-          {[["clientes", "Despacho a clientes"], ["traslados", "Traslados entre plantas"]].map(([k, t]) => (
-            <button key={k} onClick={() => { setVista(k); if (k === "traslados" && orden.startsWith("cli_")) setOrden("pend"); setAbierta(null); setEdit(null); setLineaT(null); }} className={`px-4 py-2 rounded-md text-[13.5px] border ${vista === k ? "bg-emerald-700 text-white border-emerald-700" : "border-stone-300 text-stone-700 hover:bg-stone-50"}`}>{t}</button>
-          ))}
-        </div>
+        {tabsVista}
 
         {msg && (
           <div className={`text-[13.5px] rounded-lg border px-4 py-3 ${msg.tipo === "ok" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-200 text-red-700"}`}>{msg.texto}</div>

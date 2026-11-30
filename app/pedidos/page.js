@@ -12,7 +12,7 @@ import { ccAvisos } from "@/components/AvisoOrden";
 import { supabase } from "@/lib/supabaseClient";
 import { traerTodo } from "@/lib/despachos";
 import { fmtFecha, fmtNum, friendlyError, norm, urlBase } from "@/lib/util";
-import { estadoInterno, nombrePunto, lugarTexto, cargaTexto, horaTexto, correoSolicitante } from "@/lib/pedidosInternos";
+import { estadoInterno, nombrePunto, lugarTexto, cargaTexto, horaTexto, correoSolicitante, correoPlantaInterno } from "@/lib/pedidosInternos";
 import { urlOutlookApp, urlOutlookWeb } from "@/lib/avisoOrden";
 import { PEDIDOS_DESDE, estadoPedido, resumenOrden } from "@/lib/pedidosPortal";
 
@@ -215,6 +215,21 @@ function Pedidos({ profile }) {
   };
   const pad = (n, k) => String(n ?? "").padStart(k, "0");
 
+  // Planta asignada al pedido interno (hace el remito y recibe el aviso)
+  const asignarPlanta = async (pi, planta) => {
+    const { error } = await supabase.rpc("asignar_planta_interno", { p_id: pi.id, p_planta: planta || null });
+    if (error) return setMsg({ tipo: "error", texto: /asignar_planta_interno/.test(error.message || "") ? "Falta correr migration_80.sql en Supabase." : friendlyError(error) });
+    cargar();
+  };
+  const avisarPlanta = async (pi, web) => {
+    const pl = plantas.find((x) => x.id === pi.planta_id);
+    const m = correoPlantaInterno({ pi, planta: pl, cc, usuario: profile.nombre, url: `${urlBase()}/ordenes?pi=${encodeURIComponent(pi.numero)}` });
+    if (!m.para) return setMsg({ tipo: "error", texto: `La planta ${pl?.nombre || ""} no tiene correos de aviso: cargalos en Administración → Plantas.` });
+    if (web) window.open(urlOutlookWeb(m), "_blank"); else window.location.href = urlOutlookApp(m);
+    await supabase.rpc("marcar_interno_avisado", { p_id: pi.id, p_a: "planta" });
+    cargar();
+  };
+
   const guardarT = async (t, cambios) => {
     const { error } = await supabase.from("transportistas").update(cambios).eq("id", t.id);
     if (error) return setMsg({ tipo: "error", texto: friendlyError(error) });
@@ -240,6 +255,21 @@ function Pedidos({ profile }) {
         <div className="text-[12px] text-stone-500">Pidió {pi.solicitante_nombre || "—"} · {fhs(pi.created_at)}{contables.length ? ` · ${contables.join(" · ")}` : ""}{pi.confirmado_por_nombre ? ` · confirmó ${pi.confirmado_por_nombre}` : ""}</div>
         {pi.comentarios && <div className="text-[12.5px] bg-sky-50 border border-sky-200 rounded px-2 py-1">{pi.comentarios}</div>}
         {e === "cancelado" && <div className="text-[12.5px] text-stone-500">Cancelado por {pi.cancelado_por_nombre} ({fhs(pi.cancelado_at)}): {pi.motivo_cancelacion}</div>}
+        {e !== "cancelado" && (
+          <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+            <label className={`flex items-center gap-1 ${pi.planta_id ? "text-stone-600" : "text-amber-800"}`}>Planta que hace el remito:
+              <select value={pi.planta_id || ""} onChange={(ev) => asignarPlanta(pi, ev.target.value)} className={`border rounded-md px-1.5 py-1 text-[12.5px] bg-white max-w-[240px] ${pi.planta_id ? "border-stone-300" : "border-amber-400"}`}>
+                <option value="">— sin planta —</option>
+                {plantas.filter((p0) => p0.activa !== false).map((p0) => <option key={p0.id} value={p0.id}>{String(p0.nombre).split("|")[0].trim()}</option>)}
+              </select>
+            </label>
+            {pi.planta_id && e !== "pendiente" && <>
+              <button onClick={() => avisarPlanta(pi, false)} className={`px-2.5 py-1 rounded-md border ${pi.avisado_planta_at ? "bg-white border-stone-300 text-stone-700" : "bg-sky-700 border-sky-700 text-white"}`}>{pi.avisado_planta_at ? "✉ Volver a avisar a la planta" : "✉ Avisar a la planta"}</button>
+              <button onClick={() => avisarPlanta(pi, true)} className="text-[12px] text-stone-500 underline px-1">Outlook web</button>
+              <span className={`text-[11.5px] ${pi.avisado_planta_at ? "text-stone-400" : "text-amber-700"}`}>{pi.avisado_planta_at ? `avisada ${fhs(pi.avisado_planta_at)}${pi.avisado_planta_por ? ` por ${pi.avisado_planta_por}` : ""}` : "planta sin avisar"}</span>
+            </>}
+          </div>
+        )}
         {e !== "pendiente" && e !== "cancelado" && (
           <AsignacionPedido interno={pi} profile={profile} pedido={pi.pedido || null} transportes={transportes} cc={cc} onCambio={cargar} />
         )}
