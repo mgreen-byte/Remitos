@@ -220,26 +220,20 @@ function Pedidos({ profile }) {
     setTransportes((xs) => xs.map((x) => (x.id === t.id ? { ...x, ...cambios } : x)));
   };
 
-  const tarjetaInterno = (x) => {
+  const detalleInterno = (x) => {
     const pi = x.pi;
     const e = estadoInterno(pi);
-    const [et, cls] = ESTADOS_PEDIDO[x.estado] || ["", ""];
-    const hoy = hoyAR();
     const contables = [pi.departamento, pi.clase, pi.categoria, pi.subsidiaria].filter(Boolean);
     const cuentaSel = cuentaDe[pi.id] ?? pi.cuenta_id ?? "";
     const fhs = (t) => (t ? new Date(t).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
     return (
-      <div key={pi.id} className="panel p-3 md:p-4 space-y-2">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {conSel && <input type="checkbox" checked={sel.has(pi.id)} onChange={() => alternar(pi.id)} className="w-4 h-4" />}
-          <span className="font-semibold text-[15px]">{pi.numero}</span>
-          <span className={`text-[11px] font-medium rounded px-1.5 py-0.5 ${cls}`}>{e === "pendiente" ? "Por confirmar" : e === "cancelado" ? "Cancelado" : et}</span>
-          <span className="text-[11px] font-medium rounded px-1.5 py-0.5 bg-teal-100 text-teal-800">Interno · {pi.area || "sin área"}</span>
-          {pi.grupo_total > 1 && <span className="text-[12px] text-stone-500">camión {pi.grupo_n} de {pi.grupo_total}</span>}
-          <span className="text-[12px] text-stone-600">{pi.tipo_unidad || "unidad a definir"}</span>
-          {pi.traspaso && <span className="text-[11px] font-medium rounded px-1.5 py-0.5 bg-stone-200 text-stone-700">Traspaso de stock</span>}
-          <span className={`text-[12px] ${pi.fecha_carga < hoy && !["finalizado", "cancelado"].includes(e) ? "text-red-700 font-medium" : pi.fecha_carga === hoy ? "text-emerald-700 font-medium" : "text-stone-500"}`}>carga {pi.fecha_carga === hoy ? "HOY" : fmtFecha(pi.fecha_carga)}{horaTexto(pi)}</span>
-          <span className="text-[12.5px] text-stone-700 md:ml-auto">{cargaTexto(pi)}</span>
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
+          <span className="rounded px-1.5 py-0.5 bg-teal-100 text-teal-800 font-medium">Interno · {pi.area || "sin área"}</span>
+          {pi.grupo_total > 1 && <span className="text-stone-500">camión {pi.grupo_n} de {pi.grupo_total}</span>}
+          <span className="text-stone-600">{pi.tipo_unidad || "unidad a definir"}</span>
+          {pi.traspaso && <span className="rounded px-1.5 py-0.5 bg-stone-200 text-stone-700">Traspaso de stock</span>}
+          <span className="text-stone-700">{cargaTexto(pi)}</span>
         </div>
         <div className="text-[13px] text-stone-700"><span className="text-stone-500">Carga en:</span> {nombrePunto(pi.carga)} <span className="text-stone-500">({lugarTexto(pi.carga)})</span>{(pi.paradas || []).map((pa, i) => <span key={i}> <span className="text-stone-400">→</span> {nombrePunto(pa)}</span>)} <span className="text-stone-400">→</span> <span className="text-stone-500">Descarga:</span> {nombrePunto(pi.descarga)} <span className="text-stone-500">({lugarTexto(pi.descarga)})</span></div>
         <div className="text-[12px] text-stone-500">Pidió {pi.solicitante_nombre || "—"} · {fhs(pi.created_at)}{contables.length ? ` · ${contables.join(" · ")}` : ""}{pi.confirmado_por_nombre ? ` · confirmó ${pi.confirmado_por_nombre}` : ""}</div>
@@ -323,13 +317,128 @@ function Pedidos({ profile }) {
     );
   };
 
+  // ——— Lista: una línea por viaje; al tocarla se despliega el detalle ———
+  const [abiertos, setAbiertos] = useState(() => new Set());
+  const abrir = (id) => setAbiertos((s0) => { const n = new Set(s0); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const hoy = hoyAR();
+  const manana = new Date(Date.now() + 864e5).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+  const cerrado = (x) => ["finalizado", "cancelado", "remitida", "retira", "desestimado"].includes(x.estado);
+  const grupoDe = (x) => {
+    const f = datos(x).fecha;
+    if (!f) return "Sin fecha de carga";
+    if (f < hoy) return cerrado(x) ? fmtFecha(f) : "Atrasados";
+    if (f === hoy) return "Hoy";
+    if (f === manana) return "Mañana";
+    return fmtFecha(f);
+  };
+  const grupos = useMemo(() => {
+    if (!["carga", "carga_desc"].includes(orden)) return [["", visibles]];
+    const m = new Map();
+    for (const x of visibles) { const g = grupoDe(x); if (!m.has(g)) m.set(g, []); m.get(g).push(x); }
+    return [...m.entries()];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibles, orden]);
+  const mas = (xs) => (xs.length > 1 ? ` +${xs.length - 1}` : "");
+  const resumenFila = (x) => {
+    if (x.k === "o") {
+      const { f } = x; const o = f.o; const p = pedidos[o.id];
+      return {
+        numero: o.numero, chip: o.modalidad === "traslado" ? ["Traslado", "bg-violet-100 text-violet-800"] : null,
+        origen: (f.deps[0] || "—") + mas(f.deps), destino: (f.dest[0] || "—") + mas(f.dest),
+        sub: f.clientes.length ? f.clientes[0] + mas(f.clientes) : "",
+        carga: `${fmtNum(f.u)} u.`, kg: f.kg ? `${fmtNum(Math.round(f.kg))} kg` : "",
+        transp: nomT(p?.transportista_id) || o.transportista?.nombre || "", patente: o.chasis || "",
+        sinAvisar: p && p.estado === "asignado" && !p.avisado_at, unidad: o.tipo_unidad,
+      };
+    }
+    const pi = x.pi;
+    return {
+      numero: pi.numero, chip: ["Interno", "bg-teal-100 text-teal-800"],
+      origen: nombrePunto(pi.carga) || "—", destino: (nombrePunto(pi.descarga) || "—") + ((pi.paradas || []).length ? ` (+${pi.paradas.length} parada${pi.paradas.length > 1 ? "s" : ""})` : ""),
+      sub: [pi.area, pi.solicitante_nombre].filter(Boolean).join(" · "),
+      carga: pi.tipo_carga || "—", kg: pi.kg ? `${fmtNum(pi.kg)} kg` : pi.bolsas ? `${fmtNum(pi.bolsas)} bolsas` : "",
+      transp: nomT(pi.pedido?.transportista_id) || pi.transporte || "", patente: pi.chasis || "",
+      sinAvisar: pi.pedido && pi.pedido.estado === "asignado" && !pi.pedido.avisado_at, unidad: pi.tipo_unidad,
+    };
+  };
+  const fila = (x) => {
+    const r = resumenFila(x);
+    const f = datos(x).fecha;
+    const [et, cls] = ESTADOS_PEDIDO[x.estado] || ["", ""];
+    const etCorta = { por_confirmar: "Por confirmar", falta_unidad: "Falta la unidad", aceptado: "Programado", rechazado: "Rechazado", retira: "Retira / sin pedido", remitida: "Remitida", desestimado: "Desestimado", cancelado: "Cancelado" }[x.estado] || et;
+    const abierta = abiertos.has(x.id);
+    const atras = f && f < hoy && !cerrado(x);
+    return (
+      <div key={x.id} className={`border-b border-stone-100 last:border-b-0 ${abierta ? "bg-stone-50/70" : ""}`}>
+        <div onClick={() => abrir(x.id)} className={`cursor-pointer px-3 py-2 hover:bg-emerald-50/40 grid grid-cols-[22px_minmax(0,1fr)_14px] lg:grid-cols-[22px_82px_140px_minmax(0,1fr)_110px_180px_140px_14px] gap-x-3 gap-y-0.5 items-center text-[13px] ${atras ? "border-l-[3px] border-l-red-400" : "border-l-[3px] border-l-transparent"}`}>
+          <span onClick={(ev) => ev.stopPropagation()}>{conSel && <input type="checkbox" checked={sel.has(x.id)} onChange={() => alternar(x.id)} className="w-4 h-4 align-middle" />}</span>
+          {/* Celular: todo en una celda */}
+          <div className="lg:hidden min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <b className="shrink-0">{r.numero}</b>
+              <span className={`shrink-0 text-[11px] rounded px-1.5 py-0.5 ${cls}`}>{etCorta}</span>
+              <span className={`shrink-0 text-[12px] ${atras ? "text-red-700 font-medium" : f === hoy ? "text-emerald-700 font-medium" : "text-stone-500"}`}>{f ? (f === hoy ? "HOY" : fmtFecha(f).slice(0, 5)) : ""}</span>
+            </div>
+            <div className="truncate text-stone-600 text-[12.5px]">{r.origen} → {r.destino}{r.transp ? ` · ${r.transp}` : ""}</div>
+          </div>
+          {/* Escritorio: columnas */}
+          <span className={`hidden lg:block tabular-nums ${atras ? "text-red-700 font-semibold" : f === hoy ? "text-emerald-700 font-semibold" : "text-stone-700"}`}>{f ? (f === hoy ? "HOY" : fmtFecha(f)) : "—"}</span>
+          <span className="hidden lg:flex items-center gap-1.5 min-w-0">
+            <b className="truncate">{r.numero}</b>
+            {r.chip && <span className={`shrink-0 text-[10.5px] rounded px-1 py-px ${r.chip[1]}`}>{r.chip[0]}</span>}
+          </span>
+          <span className="hidden lg:block min-w-0">
+            <span className="block truncate" title={`${r.origen} → ${r.destino}`}>{r.origen} <span className="text-stone-400">→</span> {r.destino}</span>
+            {r.sub && <span className="block truncate text-[11.5px] text-stone-500" title={r.sub}>{r.sub}</span>}
+          </span>
+          <span className="hidden lg:block text-right min-w-0">
+            <span className="block truncate" title={r.carga}>{r.carga}</span>
+            {r.kg && <span className="block text-[11.5px] text-stone-500">{r.kg}</span>}
+          </span>
+          <span className="hidden lg:block min-w-0">
+            {r.transp ? <span className="block truncate" title={r.transp}>{r.transp}</span> : <span className="text-stone-400">—</span>}
+            <span className="block truncate text-[11.5px] text-stone-500">{r.patente || r.unidad || ""}</span>
+          </span>
+          <span className="hidden lg:flex flex-col items-start gap-0.5">
+            <span className={`text-[11.5px] font-medium rounded px-1.5 py-0.5 ${cls}`}>{etCorta}</span>
+            {r.sinAvisar && <span className="text-[11px] text-amber-700">✉ sin avisar</span>}
+          </span>
+          <span className={`text-stone-400 text-[11px] transition-transform ${abierta ? "rotate-90" : ""}`}>▶</span>
+        </div>
+        {abierta && <div className="mx-3 mb-3 rounded-md border border-stone-200 bg-white p-3">{x.k === "i" ? detalleInterno(x) : detalleOrden(x)}</div>}
+      </div>
+    );
+  };
+  const detalleOrden = (x) => {
+    const { f } = x;
+    const { o } = f;
+    return (
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12.5px]">
+          <a href={`/ordenes?oc=${encodeURIComponent(o.numero)}`} className="text-sky-700 underline">Abrir la orden {o.numero}</a>
+          <span className="text-stone-600">{o.tipo_unidad || "unidad a definir"}</span>
+          <span className="text-stone-700">{fmtNum(f.u)} u.{f.kg ? ` · ${fmtNum(Math.round(f.kg))} kg` : ""}</span>
+        </div>
+        <div className="text-[13px] text-stone-700"><span className="text-stone-500">Carga en:</span> {f.deps.join(" · ")} <span className="text-stone-400">→</span> <span className="text-stone-500">Destinos:</span> {f.dest.join(" · ")}</div>
+        <div className="text-[12px] text-stone-500">{f.clientes.join(" · ")}</div>
+        {f.estado === "remitida" ? (
+          <div className="text-[12.5px] text-stone-600">Ya está remitida entera y no tiene transporte pedido por la plataforma (por ejemplo, retiró el cliente). No hace falta asignar nada.</div>
+        ) : (
+          <AsignacionPedido orden={o} lineas={lineas[o.id] || []} plantas={plantas} profile={profile} pedido={pedidos[o.id] || null} transportes={transportes} cc={cc} onCambio={cargar} />
+        )}
+        <div className="flex"><button onClick={() => setAbierto(abierto === o.id ? null : o.id)} className="text-[12px] text-sky-700 underline px-1 ml-auto">{abierto === o.id ? "Ocultar recorrido" : "Ver recorrido"}</button></div>
+        {abierto === o.id && <PedidoUnidad orden={o} lineas={lineas[o.id] || []} plantas={plantas} productos={productos} onCerrar={() => setAbierto(null)} />}
+      </div>
+    );
+  };
+
   return (
     <NavBar profile={profile}>
-      <div className="max-w-6xl mx-auto px-4 md:px-6 py-6 md:py-8 space-y-4">
+      <div className="max-w-7xl mx-auto px-4 md:px-6 py-6 md:py-8 space-y-3">
         <header className="relative">
           <a href="/pedido-interno" className="float-right ml-3 px-3 py-2 rounded-md bg-emerald-700 text-white text-[13px] font-medium">+ Pedido interno</a>
           <h1 className="text-[22px] font-semibold text-stone-900">Pedidos de unidad</h1>
-          <p className="text-stone-500 text-[13.5px]">Cada orden de carga activa, a clientes o de traslado (cargada desde el {fmtFecha(PEDIDOS_DESDE.slice(0, 10))}) se asigna a un transporte. El transporte la ve en su portal y la acepta o la rechaza; el chofer y las patentes los carga él (cuando los tenga) o Logística. Si retira el cliente, tildalo y sale de los pendientes. Los pedidos internos (de las áreas) primero se confirman y después se asignan igual.</p>
+          <details className="text-stone-500 text-[13px] mt-0.5"><summary className="cursor-pointer select-none text-stone-500">¿Cómo funciona?</summary><p className="mt-1">Cada orden de carga activa, a clientes o de traslado (cargada desde el {fmtFecha(PEDIDOS_DESDE.slice(0, 10))}) se asigna a un transporte. El transporte la ve en su portal y la acepta o la rechaza; el chofer y las patentes los carga él (cuando los tenga) o Logística. Si retira el cliente, tildalo y sale de los pendientes. Los pedidos internos (de las áreas) primero se confirman y después se asignan igual.</p></details>
         </header>
         <div className="flex flex-wrap gap-1.5 items-center text-[13px]">
           <span className="text-stone-500 mr-1">Tipo:</span>
@@ -340,7 +449,7 @@ function Pedidos({ profile }) {
 
         <div className="flex flex-wrap gap-1">
           {TABS.filter((k) => cuenta(k) > 0 || ["sin", "asignado", "aceptado"].includes(k) || k === tab).map((k) => [k, ESTADOS_PEDIDO[k]]).map(([k, [t]]) => (
-            <button key={k} onClick={() => setTab(k)} className={`px-3 py-2 rounded text-[13px] font-medium border ${tab === k ? "bg-emerald-700 text-white border-emerald-700" : "bg-white text-stone-700 border-stone-300"}`}>
+            <button key={k} onClick={() => setTab(k)} className={`px-2.5 py-1.5 rounded-md text-[12.5px] font-medium border ${tab === k ? "bg-emerald-700 text-white border-emerald-700" : "bg-white text-stone-700 border-stone-300"}`}>
               {t} ({cuenta(k)})
             </button>
           ))}
@@ -355,7 +464,7 @@ function Pedidos({ profile }) {
         </div>
 
         {conSel && visibles.length > 0 && (
-          <div className="flex flex-wrap items-center gap-3 text-[13px] rounded-md border border-stone-200 bg-white px-3 py-2">
+          <div className="flex flex-wrap items-center gap-3 text-[13px] rounded-md border border-stone-200 bg-white px-3 py-1.5">
             <label className="flex items-center gap-2"><input type="checkbox" checked={todosSel} onChange={(e) => setSel(e.target.checked ? new Set(visibles.map((x) => x.id)) : new Set())} /> Seleccionar todas ({visibles.length})</label>
             <span className="text-stone-500">{sel.size} seleccionada(s)</span>
             {tab === "por_confirmar" && (
@@ -365,10 +474,10 @@ function Pedidos({ profile }) {
                 </select>
               </label>
             )}
-            <button disabled={!sel.size} onClick={desestimarSel} className="ml-auto px-3 py-1.5 rounded-md border border-stone-400 bg-stone-700 text-white disabled:opacity-40">
+            <button disabled={!sel.size} onClick={desestimarSel} title={tab !== "desestimado" && tab !== "por_confirmar" ? "Desestimar = no se pide unidad por la plataforma (p. ej. movimientos ya asignados por fuera). No es “Retira el cliente”. Se puede deshacer en la pestaña Desestimados." : undefined} className="ml-auto px-3 py-1 rounded-md border border-stone-400 bg-stone-700 text-white disabled:opacity-40">
               {tab === "desestimado" ? "Volver a pendientes" : tab === "por_confirmar" ? "Confirmar seleccionados" : "Desestimar seleccionadas"}
             </button>
-            {tab !== "desestimado" && tab !== "por_confirmar" && <span className="basis-full text-[12px] text-stone-500">Desestimar = no se pide unidad por la plataforma (p. ej. movimientos ya asignados por fuera). No es “Retira el cliente”. Se puede deshacer en la pestaña Desestimados.</span>}
+            
           </div>
         )}
         {msg && <div className={`text-sm rounded p-3 border ${msg.tipo === "error" ? "bg-red-50 border-red-200 text-red-700" : "bg-emerald-50 border-emerald-200 text-emerald-800"}`}>{msg.texto}</div>}
@@ -376,37 +485,26 @@ function Pedidos({ profile }) {
         {cargando && <div className="text-sm text-stone-500">Cargando…</div>}
         {!cargando && !visibles.length && <div className="panel p-5 text-sm text-stone-500">No hay pedidos en esta pestaña.</div>}
 
-        <div className="space-y-2">
-          {visibles.map((x) => {
-            if (x.k === "i") return tarjetaInterno(x);
-            const { f } = x;
-            const { o } = f;
-            const [et, cls] = ESTADOS_PEDIDO[f.estado];
-            const hoy = hoyAR();
-            return (
-              <div key={o.id} className="panel p-3 md:p-4 space-y-2">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {conSel && <input type="checkbox" checked={sel.has(o.id)} onChange={() => alternar(o.id)} className="w-4 h-4" />}
-                  <a href={`/ordenes?oc=${encodeURIComponent(o.numero)}`} className="font-semibold text-[15px] hover:underline">{o.numero}</a>
-                  <span className={`text-[11px] font-medium rounded px-1.5 py-0.5 ${cls}`}>{et}</span>
-                  {o.modalidad === "traslado" && <span className="text-[11px] font-medium rounded px-1.5 py-0.5 bg-violet-100 text-violet-800">Traslado</span>}
-                  {o.fecha_carga && <span className={`text-[12px] ${o.fecha_carga < hoy ? "text-red-700 font-medium" : o.fecha_carga === hoy ? "text-emerald-700 font-medium" : "text-stone-500"}`}>carga {o.fecha_carga === hoy ? "HOY" : fmtFecha(o.fecha_carga)}</span>}
-                  <span className="text-[12px] text-stone-500">{o.tipo_unidad || "unidad a definir"}</span>
-                  <span className="text-[12.5px] text-stone-700 md:ml-auto">{fmtNum(f.u)} u.{f.kg ? ` · ${fmtNum(Math.round(f.kg))} kg` : ""}</span>
-                </div>
-                <div className="text-[13px] text-stone-700"><span className="text-stone-500">Carga en:</span> {f.deps.join(" · ")} <span className="text-stone-400">→</span> <span className="text-stone-500">Destinos:</span> {f.dest.join(" · ")}</div>
-                <div className="text-[12px] text-stone-500">{f.clientes.join(" · ")}</div>
-                {f.estado === "remitida" ? (
-                  <div className="text-[12.5px] text-stone-600">Ya está remitida entera y no tiene transporte pedido por la plataforma (por ejemplo, retiró el cliente). No hace falta asignar nada.</div>
-                ) : (
-                  <AsignacionPedido orden={o} lineas={lineas[o.id] || []} plantas={plantas} profile={profile} pedido={pedidos[o.id] || null} transportes={transportes} cc={cc} onCambio={cargar} />
-                )}
-                <div className="flex"><button onClick={() => setAbierto(abierto === o.id ? null : o.id)} className="text-[12px] text-sky-700 underline px-1 ml-auto">{abierto === o.id ? "Ocultar recorrido" : "Ver recorrido"}</button></div>
-                {abierto === o.id && <PedidoUnidad orden={o} lineas={lineas[o.id] || []} plantas={plantas} productos={productos} onCerrar={() => setAbierto(null)} />}
+        {visibles.length > 0 && (
+          <div className="rounded-lg border border-stone-200 bg-white overflow-hidden">
+            <div className="hidden lg:grid grid-cols-[22px_82px_140px_minmax(0,1fr)_110px_180px_140px_14px] gap-3 px-3 py-2 bg-stone-50 border-b border-stone-200 text-[11px] font-semibold uppercase tracking-wide text-stone-500">
+              <span />
+              <span>Carga</span>
+              <span>Pedido</span>
+              <span>Recorrido</span>
+              <span className="text-right">Mercadería</span>
+              <span>Transporte</span>
+              <span>Estado</span>
+              <span />
+            </div>
+            {grupos.map(([g, xs]) => (
+              <div key={g}>
+                {g && <div className={`px-3 py-1.5 text-[11.5px] font-semibold border-b border-stone-200 ${g === "Atrasados" ? "bg-red-50 text-red-700" : g === "Hoy" ? "bg-emerald-50 text-emerald-800" : "bg-stone-50 text-stone-600"}`}>{g} <span className="font-normal text-stone-400">({xs.length})</span></div>}
+                {xs.map((x) => fila(x))}
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        )}
 
         <div className="panel p-4">
           <button onClick={() => setVerConfig(!verConfig)} className="text-[14px] font-semibold text-stone-800">{verConfig ? "▾" : "▸"} Transportes del portal ({delPortal.length})</button>
