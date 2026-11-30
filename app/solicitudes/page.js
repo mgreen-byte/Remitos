@@ -101,7 +101,7 @@ function Solicitudes({ profile }) {
                 {(x.pedido_transporte || x.chasis) && e !== "cancelado" && (
                   <div className="text-[13px] text-emerald-800">Transporte: <b>{x.pedido_transporte || x.transporte}</b>{x.chasis ? ` · ${x.chofer?.nombre || "—"}${x.chofer?.dni ? ` (${fmtDocChofer(x.chofer.dni)})` : ""} · ${x.chasis}${x.acoplado ? " / " + x.acoplado : ""}` : " · unidad a confirmar"}</div>
                 )}
-                {e === "finalizado" && (x.remito || x.cpe || x.kg_descargados) && <div className="text-[12.5px] text-stone-600">{[x.remito && `Remito ${x.remito}`, x.cpe && `CPE ${x.cpe}`, x.kg_descargados && `${x.kg_descargados} kg descargados`].filter(Boolean).join(" · ")}</div>}
+                {e !== "cancelado" && ((x.remitos_vinc || []).some((r) => r.estado !== "anulado") || x.remito || x.cpe || x.kg_descargados) && <div className="text-[12.5px] text-stone-600">{[...(x.remitos_vinc || []).filter((r) => r.estado !== "anulado").map((r) => `Remito ${r.numero}`), x.remito && `Remito ${x.remito}`, x.cpe && `CPE ${x.cpe}`, x.kg_descargados && `${x.kg_descargados} kg descargados`].filter(Boolean).join(" · ")}</div>}
                 {e === "cancelado" && <div className="text-[12.5px] text-stone-500">Cancelado por {x.cancelado_por_nombre}: {x.motivo_cancelacion}</div>}
                 <div className="flex flex-wrap gap-2 pt-1">
                   {x.editable && <a href={`/pedido-interno?id=${x.id}`} className="px-3 py-1.5 rounded-md border border-stone-300 bg-white text-[13px]">Modificar</a>}

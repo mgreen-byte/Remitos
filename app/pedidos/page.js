@@ -186,6 +186,34 @@ function Pedidos({ profile }) {
     cargar();
   };
 
+  // Remitos vinculados a un pedido interno: generar uno nuevo (Genérico) o vincular uno ya emitido.
+  const [vinc, setVinc] = useState(null); // { id, q, res, buscando }
+  const buscarRemitos = async () => {
+    const q = String(vinc?.q || "").trim();
+    if (!q) return;
+    setVinc((v) => ({ ...v, buscando: true }));
+    const m = q.match(/^(\d+)\s*-\s*(\d+)$/);
+    let qq = supabase.from("remitos").select("id, punto_venta, numero, fecha, cliente_nombre, estado, pedido_interno_id").order("fecha", { ascending: false }).limit(15);
+    qq = m ? qq.eq("punto_venta", Number(m[1])).eq("numero", Number(m[2])) : /^\d+$/.test(q) ? qq.eq("numero", Number(q)) : qq.ilike("cliente_nombre", `%${q}%`);
+    const { data, error } = await qq;
+    if (error) { setVinc((v) => ({ ...v, buscando: false })); return setMsg({ tipo: "error", texto: friendlyError(error) }); }
+    setVinc((v) => ({ ...v, buscando: false, res: data || [] }));
+  };
+  const vincularRemito = async (pi, r) => {
+    const { error } = await supabase.rpc("vincular_remito_interno", { p_interno: pi.id, p_remito: r.id });
+    if (error) return setMsg({ tipo: "error", texto: /vincular_remito_interno/.test(error.message || "") ? "Falta correr migration_78.sql en Supabase." : friendlyError(error) });
+    setMsg({ tipo: "ok", texto: `Remito ${r.punto_venta}-${r.numero} vinculado a ${pi.numero}.` });
+    setVinc(null);
+    cargar();
+  };
+  const desvincularRemito = async (pi, r) => {
+    if (!window.confirm(`¿Quitar el remito ${r.numero} del pedido ${pi.numero}? El remito no se anula.`)) return;
+    const { error } = await supabase.rpc("desvincular_remito_interno", { p_remito: r.id });
+    if (error) return setMsg({ tipo: "error", texto: friendlyError(error) });
+    cargar();
+  };
+  const pad = (n, k) => String(n ?? "").padStart(k, "0");
+
   const guardarT = async (t, cambios) => {
     const { error } = await supabase.from("transportistas").update(cambios).eq("id", t.id);
     if (error) return setMsg({ tipo: "error", texto: friendlyError(error) });
@@ -244,6 +272,50 @@ function Pedidos({ profile }) {
               <button onClick={cancelarInterno} className="px-3 py-1.5 rounded-md bg-red-600 text-white text-[13px]">Cancelar el pedido</button>
               <button onClick={() => setCancelarPi(null)} className="px-3 py-1.5 text-[13px] text-stone-500">Volver</button>
             </div>
+          </div>
+        )}
+        {e !== "pendiente" && e !== "cancelado" && (
+          <div className="rounded-md border border-stone-200 bg-stone-50/60 px-3 py-2 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-medium text-stone-700">Remitos:</span>
+              {!(pi.remitos_vinc || []).length && !pi.remito && <span className="text-stone-400">ninguno</span>}
+              {(pi.remitos_vinc || []).map((r) => (
+                <span key={r.id} className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 bg-white ${r.estado === "anulado" ? "border-red-200 text-red-700 line-through" : "border-stone-300 text-stone-800"}`}>
+                  <b>{r.numero}</b>
+                  <span className="text-stone-400">{fmtFecha(r.fecha)}{r.planta ? ` · ${r.planta}` : ""}</span>
+                  <button onClick={() => desvincularRemito(pi, r)} title="Quitar del pedido" className="text-stone-400 hover:text-red-700 px-0.5">×</button>
+                </span>
+              ))}
+              {pi.remito && <span className="rounded border border-dashed border-stone-300 px-1.5 py-0.5 text-stone-600" title="Remito externo cargado a mano">{pi.remito} (externo)</span>}
+              <a href={`/generar?pi=${pi.id}&mod=generico`} className="ml-auto px-2.5 py-1 rounded-md bg-emerald-700 text-white">+ Generar remito</a>
+              <button onClick={() => setVinc(vinc?.id === pi.id ? null : { id: pi.id, q: "", res: null })} className="px-2.5 py-1 rounded-md border border-stone-300 bg-white text-stone-700">Vincular remito emitido</button>
+            </div>
+            {vinc?.id === pi.id && (
+              <div className="space-y-1.5">
+                <div className="flex gap-2">
+                  <input autoFocus value={vinc.q} onChange={(ev) => setVinc({ ...vinc, q: ev.target.value })} onKeyDown={(ev) => ev.key === "Enter" && buscarRemitos()} placeholder="Número (0005-00001234 o 1234) o destinatario" className="flex-1 border border-stone-300 rounded-md px-2.5 py-1.5 text-[13px] bg-white" />
+                  <button onClick={buscarRemitos} className="px-3 py-1.5 rounded-md bg-stone-800 text-white text-[13px]">{vinc.buscando ? "Buscando…" : "Buscar"}</button>
+                </div>
+                {vinc.res && !vinc.res.length && <div className="text-[12.5px] text-stone-500">No encontré remitos con eso.</div>}
+                {(vinc.res || []).map((r) => {
+                  const ya = r.pedido_interno_id === pi.id, otro = r.pedido_interno_id && !ya;
+                  return (
+                    <div key={r.id} className="flex flex-wrap items-center gap-2 text-[12.5px] bg-white border border-stone-200 rounded px-2 py-1">
+                      <b>{pad(r.punto_venta, 4)}-{pad(r.numero, 8)}</b>
+                      <span className="text-stone-500">{fmtFecha(r.fecha)}</span>
+                      <span className="text-stone-700">{r.cliente_nombre}</span>
+                      {r.estado === "anulado" && <span className="text-red-700">anulado</span>}
+                      <span className="ml-auto">
+                        {ya ? <span className="text-emerald-700">ya vinculado</span>
+                          : otro ? <span className="text-amber-700">vinculado a otro pedido</span>
+                          : r.estado === "anulado" ? null
+                          : <button onClick={() => vincularRemito(pi, r)} className="px-2 py-0.5 rounded border border-emerald-600 text-emerald-800">Vincular</button>}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
         {abierto === pi.id && <RecorridoInterno pi={pi} onCerrar={() => setAbierto(null)} />}

@@ -176,7 +176,7 @@ function Movimientos({ profile }) {
                       {(x.cam.chofer || x.cam.chasis) && <div className="text-[11.5px] text-stone-600">{x.cam.chofer}{x.cam.doc ? ` (${x.cam.doc})` : ""}{x.cam.chasis ? ` · ${x.cam.chasis}` : ""}{x.cam.acoplado ? ` / ${x.cam.acoplado}` : ""}</div>}
                       {x.pedido?.tipo_equipo && <div className="text-[11px] text-stone-400">{x.pedido.tipo_equipo}</div>}
                     </td>
-                    <td className="p-2 font-mono text-[11.5px]">{(x.remitos || []).length ? (x.remitos || []).map((r, i) => <div key={i} className="whitespace-nowrap">{r.numero}{r.fecha ? <span className="text-stone-400 font-sans"> {fmtFecha(r.fecha)}</span> : null}</div>) : <span className="text-stone-400 font-sans">—</span>}{x.cpe && <div className="font-sans text-stone-500">CPE {x.cpe}</div>}</td>
+                    <td className="p-2 font-mono text-[11.5px]">{(x.remitos || []).length ? (x.remitos || []).map((r, i) => <div key={i} className="whitespace-nowrap">{r.numero}{r.fecha ? <span className="text-stone-400 font-sans"> {fmtFecha(r.fecha)}</span> : null}{r.externo ? <span className="text-stone-400 font-sans"> (externo)</span> : null}</div>) : <span className="text-stone-400 font-sans">—</span>}{x.cpe && <div className="font-sans text-stone-500">CPE {x.cpe}</div>}</td>
                     <td className="p-2 max-w-[220px]">
                       {[x.subsidiaria, x.cuenta, x.categoria].some(Boolean) ? <>{x.subsidiaria && <div>{x.subsidiaria}</div>}<div className="text-[11.5px] text-stone-500">{[x.cuenta, x.categoria].filter(Boolean).join(" · ")}</div></> : <span className="text-amber-700 text-[11.5px]">sin datos contables</span>}
                     </td>

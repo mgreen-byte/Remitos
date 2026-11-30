@@ -550,6 +550,49 @@ function GenerarInner({ profile }) {
     }));
   };
 
+  // Pedido interno (remito Genérico): /generar?pi=<id> o elegido en el paso 1. Al emitir, el remito queda vinculado.
+  const [pisRemitir, setPisRemitir] = useState([]);
+  const [piSel, setPiSel] = useState("");
+  const piDeLink = useRef(null);
+  useEffect(() => {
+    const pi = new URLSearchParams(window.location.search).get("pi");
+    if (pi) piDeLink.current = pi;
+    supabase.rpc("pedidos_internos_para_remito").then(({ data }) => setPisRemitir(data || []));
+  }, []);
+  const elegirPi = (id) => {
+    setPiSel(id);
+    const x = pisRemitir.find((y) => y.id === id);
+    if (!x) return;
+    if (esAdmin && x.carga_planta_id && x.carga_planta_id !== plantaId) setPlantaId(x.carga_planta_id);
+    const d = x.descarga || {};
+    const t = transportistas.find((y) => (x.transportista_id && y.id === x.transportista_id) || (y.nombre && x.transporte && up(y.nombre) === up(x.transporte)));
+    const c = x.chofer_id ? choferes.find((y) => y.id === x.chofer_id) : null;
+    setRemito((r) => ({
+      ...r,
+      destinatario: up(String(d.nombre || "").split("|")[0].trim()),
+      domicilio: up([d.domicilio, d.localidad].filter(Boolean).join(" - ")),
+      provincia: d.provincia ? up(d.provincia) : r.provincia,
+      entregarEn: up([String(d.nombre || "").split("|")[0].trim(), d.localidad].filter(Boolean).join(" - ")),
+      gps: d.gps || "",
+      ordenCarga: x.numero,
+      observaciones: [x.numero, x.comentarios].filter(Boolean).join(" · "),
+      ...(t ? { transportistaId: t.id, transportista: up(t.nombre), transpCuit: fmtCuit(t.cuit), transpDomicilio: up(t.domicilio) } : {}),
+      ...(c ? { choferId: c.id, chofer: up(c.nombre), choferDni: fmtCuit(c.dni) } : {}),
+      chasis: x.chasis ? patente(x.chasis) : r.chasis,
+      acoplado: x.acoplado ? patente(x.acoplado) : r.acoplado,
+    }));
+    const cant = Number(x.bolsas) || Number(x.pallets) || 1;
+    setItems([{ ...itemVacio(), libre: true, cantidad: String(cant), unidad: x.bolsas ? "BOLSAS" : x.pallets ? "PALLETS" : "UNIDAD", descripcion: up(x.tipo_carga || ""), kgs: x.kg ? String(x.kg) : "" }]);
+  };
+  useEffect(() => {
+    if (!piDeLink.current || !pisRemitir.length || !transportistas.length) return;
+    const id = piDeLink.current;
+    piDeLink.current = null;
+    if (modalidadesPermitidas.includes("generico")) setModalidad("generico");
+    if (pisRemitir.some((x) => x.id === id)) elegirPi(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pisRemitir, transportistas]);
+
   // Llegada desde Órdenes de carga → botón "Despachar": /generar?oc=<clave>&mod=soja|maiz&planta=<id>
   const ocDeLink = useRef(null);
   useEffect(() => {
@@ -666,6 +709,7 @@ function GenerarInner({ profile }) {
     setOcData(null);
     setClienteSel("");
     setOcDbSel("");
+    setPiSel("");
     setSalidaOrden(null);
     setFileName("");
     setParseError("");
@@ -900,6 +944,11 @@ function GenerarInner({ profile }) {
       pvEmitido = rr?.punto_venta || auto.punto_venta;
       numEmitido = rr?.numero || "";
     }
+    if (esGen && piSel && data) {
+      const { error: eV } = await supabase.rpc("vincular_remito_interno", { p_interno: piSel, p_remito: data });
+      if (eV) setError(`El remito quedó registrado, pero no se pudo vincular al pedido: ${friendlyError(eV)}`);
+      else supabase.rpc("pedidos_internos_para_remito").then(({ data: d2 }) => setPisRemitir(d2 || []));
+    }
     setEmitido({ id: data, pv: pvEmitido, numero: numEmitido, pdf: modo === "pdf" });
     cargarLotes(plantaId);
     if (modoPallets) cargarPallets(plantaId || planta0?.id);
@@ -1038,6 +1087,21 @@ function GenerarInner({ profile }) {
                 <div className="text-[12.5px] text-stone-500 self-end">
                   El stock sale de tu planta y queda <b>en tránsito</b> (sigue siendo de la empresa). Cuando el destino confirme la recepción, pasa a su stock y se puede despachar desde ahí.
                 </div>
+              </div>
+            )}
+
+            {esGen && (
+              <div className="mt-5 pt-5 border-t border-stone-200">
+                <span className={lab}>Pedido de unidad interno (opcional)</span>
+                <select value={piSel} onChange={(e) => (e.target.value ? elegirPi(e.target.value) : setPiSel(""))} disabled={!!emitido} className={inp}>
+                  <option value="">{pisRemitir.length ? "Sin pedido interno" : "No hay pedidos internos confirmados para remitir"}</option>
+                  {pisRemitir.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.numero} · {fmtFecha(x.fecha_carga)} · {String(x.carga?.nombre || "").split("|")[0].trim()} → {String(x.descarga?.nombre || "").split("|")[0].trim()}{x.tipo_carga ? ` · ${x.tipo_carga}` : ""}
+                    </option>
+                  ))}
+                </select>
+                <div className="text-[12px] text-stone-400 mt-1">Completa el destino, el transporte y un renglón con la carga del pedido (todo se puede cambiar). Al registrar, el remito queda vinculado al pedido.</div>
               </div>
             )}
 
