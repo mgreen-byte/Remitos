@@ -846,6 +846,20 @@ function GenerarInner({ profile }) {
     }
     const libres = itemsCalc.filter((i) => i.cant > 0 && i.libre).length;
     if (libres && modalidad !== "generico" && !(await confirmar(`Hay ${libres} ítem(s) sin lote del stock: no descuentan stock. ¿Registrar de todas formas?`))) return;
+    // COT: misma regla que la pantalla COT (soja o maíz, origen o destino en provincia de Buenos Aires, sin CABA)
+    const llevaGrano = itemsCalc.some((i) => i.cant > 0 && ["soja", "maiz"].includes(productoDe(i.productoId)?.categoria));
+    const provBA = esBuenosAires(remito.provincia) || esBuenosAires(planta?.provincia);
+    if (llevaGrano && provBA && !String(remito.cot || "").trim()) {
+      const ok = await confirmar(
+        `Este remito requiere COT (${esBuenosAires(remito.provincia) ? "el destino es la provincia de Buenos Aires" : "la planta está en la provincia de Buenos Aires"}) y no cargaste ninguno.\n\n¿Lo emitís igual? Queda como COT pendiente y hay que cargarlo después en la pantalla COT, antes de que salga el camión.`,
+        { aceptar: "Emitir sin COT", cancelar: "Volver a cargar COT" }
+      );
+      if (!ok) {
+        setAbiertos((a) => (a.includes("3") ? a : [...a, "3"]));
+        setTimeout(() => { const el = document.getElementById("campo-cot"); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.focus(); } }, 150);
+        return;
+      }
+    }
     if (esAdmin) {
       const porLinea = {};
       itemsCalc.filter((i) => i.ordenLineaId && i.cant > 0).forEach((i) => {
@@ -1286,7 +1300,7 @@ function GenerarInner({ profile }) {
               </div>
               <div>
                 <label className={lab}>COT (ARBA) <span className="text-stone-400 font-normal">· opcional</span></label>
-                <input value={remito.cot} onChange={(e) => setRemito((r) => ({ ...r, cot: up(e.target.value) }))} className={inp} />
+                <input id="campo-cot" value={remito.cot} onChange={(e) => setRemito((r) => ({ ...r, cot: up(e.target.value) }))} className={inp} />
               </div>
               {(esBuenosAires(remito.provincia) || esBuenosAires(planta?.provincia)) && (
                 <div className="md:col-span-3 text-[12.5px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
