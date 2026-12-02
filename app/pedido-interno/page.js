@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { friendlyError, hoyISO, PROVINCIAS } from "@/lib/util";
 import { TIPOS_LUGAR, LISTAS_CONTABLES, tipoLugarLabel } from "@/lib/pedidosInternos";
 import { TIPOS_UNIDAD } from "@/lib/pedidoUnidad";
+import { urlMaps } from "@/lib/rutas";
 
 export default function PedidoInternoPage() {
   return <AuthGuard roles={["solicitante", "admin", "logistica"]}>{(profile) => <Formulario profile={profile} />}</AuthGuard>;
@@ -35,6 +36,15 @@ function Formulario({ profile }) {
   const [carga, setCarga] = useState(vacioPunto);
   const [descarga, setDescarga] = useState(vacioPunto);
   const [paradas, setParadas] = useState([]);
+  // Cambiar la ubicación de Maps de un lugar desde el formulario (queda guardada para los próximos pedidos)
+  const [ubic, setUbic] = useState(null); // { key, ref, gps, guardando, error }
+  const guardarUbic = async () => {
+    setUbic((u) => ({ ...u, guardando: true, error: "" }));
+    const { error: e } = await supabase.rpc("actualizar_ubicacion_lugar", { p_lugar: ubic.ref.slice(2), p_gps: ubic.gps });
+    if (e) return setUbic((u) => ({ ...u, guardando: false, error: /actualizar_ubicacion_lugar/.test(e.message || "") && /function|schema/i.test(e.message || "") ? "Falta correr migration_84.sql en Supabase." : friendlyError(e) }));
+    await cargarLugares();
+    setUbic(null);
+  };
   const [nuevoLugar, setNuevoLugar] = useState(null); // { para: "carga"|"descarga"|índice de parada, ...datos }
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -123,7 +133,26 @@ function Formulario({ profile }) {
           <div className="text-[12px] text-stone-500">
             {d.domicilio && <div>{d.domicilio}</div>}
             {d.horario && <div>Horario: {d.horario}</div>}
-            {!d.gps && <div className="text-amber-700">Este lugar no tiene ubicación de Maps (no entra en el cálculo de km).</div>}
+            {d.gps ? <a href={urlMaps(d.gps)} target="_blank" rel="noreferrer" className="text-sky-700 underline">📍 Ver ubicación en Google Maps</a>
+              : <div className="text-amber-700">Este lugar no tiene ubicación de Maps (no entra en el cálculo de km).</div>}
+            {String(pt.ref).startsWith("l:") ? (
+              ubic?.key === key ? (
+                <div className="mt-1.5 rounded-md border border-sky-200 bg-sky-50/50 p-2 space-y-1.5">
+                  <label className={lab}>Nuevo link de Google Maps (o coordenadas)</label>
+                  <input autoFocus value={ubic.gps} onChange={(e) => setUbic({ ...ubic, gps: e.target.value })} placeholder="https://maps.app.goo.gl/…" className={inp} />
+                  <div className="text-[11.5px] text-stone-500">Queda guardado en el lugar para los próximos pedidos (y para los pedidos abiertos que van a este lugar).</div>
+                  {ubic.error && <div className="text-[12px] text-red-700">{ubic.error}</div>}
+                  <div className="flex gap-2">
+                    <button type="button" disabled={ubic.guardando || !ubic.gps.trim()} onClick={guardarUbic} className="px-3 py-1 rounded-md bg-emerald-700 text-white text-[12.5px] disabled:opacity-40">{ubic.guardando ? "Guardando…" : "Guardar ubicación"}</button>
+                    <button type="button" onClick={() => setUbic(null)} className="px-2 py-1 text-[12.5px] text-stone-500 underline">Cancelar</button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setUbic({ key, ref: pt.ref, gps: "", guardando: false, error: "" })} className="mt-1 text-[12px] text-sky-700 underline">{d.gps ? "¿Cambió la ubicación? Pegar el link nuevo" : "Agregar ubicación (link de Google Maps)"}</button>
+              )
+            ) : (
+              <div className="text-[11.5px] text-stone-400">La ubicación de las plantas la actualiza Logística (Administración → Plantas).</div>
+            )}
           </div>
         )}
         {typeof para === "number" && (
