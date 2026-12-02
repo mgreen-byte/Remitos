@@ -250,7 +250,7 @@ function OrdenesInner({ profile }) {
     const pend = o.estado === "activa" && ls.some((l) => Number(l.saldo) > 0);
     const cls = pend && o.fecha_carga < hoyISO ? "bg-red-50 text-red-700 border-red-300" : pend && o.fecha_carga === hoyISO ? "bg-amber-50 text-amber-800 border-amber-300" : "bg-stone-50 text-stone-700 border-stone-200";
     const txt = pend && o.fecha_carga < hoyISO ? "Carga vencida " : pend && o.fecha_carga === hoyISO ? "Carga HOY " : "Carga prevista ";
-    return <span className={`text-[11.5px] font-medium border rounded px-1.5 py-0.5 ${cls}`}>{txt}{fmtFecha(o.fecha_carga)}</span>;
+    return <span className={`text-[11.5px] font-medium border rounded px-1.5 py-0.5 ${cls}`}>{txt}{fmtFecha(o.fecha_carga)}{o.hora_presentacion ? ` · ${String(o.hora_presentacion).slice(0, 5)} hs` : ""}</span>;
   };
 
   // Una orden completada (para la planta) solo la modifica el administrador.

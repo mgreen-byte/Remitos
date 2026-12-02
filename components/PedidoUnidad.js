@@ -153,7 +153,7 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
       )}
 
       <div className="rounded border border-stone-200 bg-white p-3 text-[13px] flex flex-wrap gap-x-6 gap-y-1">
-        <div>Fecha de carga: <b>{orden.fecha_carga ? String(orden.fecha_carga).slice(0, 10).split("-").reverse().join("/") : "—"}</b></div>
+        <div>Fecha de carga: <b>{orden.fecha_carga ? String(orden.fecha_carga).slice(0, 10).split("-").reverse().join("/") : "—"}{orden.hora_presentacion ? ` · ${String(orden.hora_presentacion).slice(0, 5)} hs` : ""}</b></div>
         <div>Carga: <b>{fmt(totU)} u. · {fmt(totKg)} kg</b>{!pendiente && <span className="text-stone-500"> (ya remitida: se muestra lo pedido)</span>}</div>
         <div>Kms: {km.cargando ? <span className="text-stone-500">calculando…</span> : km.total != null ? <b>{fmt(km.total)} km{km.estimado ? " (estimado)" : ""}</b> : "—"}</div>
         {recorrido && <a href={corto || recorrido} target="_blank" rel="noreferrer" className="text-sky-700 underline">Ver recorrido en Google Maps{corto ? ` · ${corto.replace(/^https?:\/\//, "")}` : ""}</a>}

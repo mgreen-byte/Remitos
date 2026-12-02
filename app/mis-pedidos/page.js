@@ -197,7 +197,7 @@ function MisPedidos({ profile }) {
             const ab = abiertos.has(p.id) || !!f || cierre?.id === p.id;
             const fc = o.fecha_carga;
             const atras = fc && fc < hoy && ["asignado", "falta"].includes(e);
-            const fechaTxt = !fc ? "" : fc === hoy ? "HOY" : fc === manana ? "Mañana" : fmtFecha(fc);
+            const fechaTxt = (!fc ? "" : fc === hoy ? "HOY" : fc === manana ? "Mañana" : fmtFecha(fc)) + (o.hora_presentacion ? ` ${String(o.hora_presentacion).slice(0, 5)}` : "");
             const desde = pi ? nombrePunto(pi.carga) : (deps[0] || "—") + (deps.length > 1 ? ` +${deps.length - 1}` : "");
             const hasta = pi ? nombrePunto(pi.descarga) + ((pi.paradas || []).length ? ` (+${pi.paradas.length} parada${pi.paradas.length > 1 ? "s" : ""})` : "") : (dest[0] || "—") + (dest.length > 1 ? ` +${dest.length - 1}` : "");
             const cargaCorta = pi ? cargaTexto(pi) : `${fmtNum(u)} u.${kg ? ` · ${fmtNum(Math.round(kg))} kg` : ""}`;
@@ -222,7 +222,7 @@ function MisPedidos({ profile }) {
                 {ab && (
                 <div className="px-3 pb-3 space-y-2">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {o.fecha_carga && <span className="text-[13px] text-stone-700">Carga: <b>{fmtFecha(o.fecha_carga)}{pi ? horaTexto(pi) : ""}</b></span>}
+                  {o.fecha_carga && <span className="text-[13px] text-stone-700">Carga: <b>{fmtFecha(o.fecha_carga)}{pi ? horaTexto(pi) : o.hora_presentacion ? ` · presentarse ${String(o.hora_presentacion).slice(0, 5)} hs` : ""}</b></span>}
                   <span className="text-[13px] text-stone-500">{o.tipo_unidad || "unidad a definir"}</span>
                   {pi && <span className="text-[11px] font-medium rounded px-1.5 py-0.5 bg-teal-100 text-teal-800">Movimiento interno</span>}
                   {o.modalidad === "traslado" && <span className="text-[11px] font-medium rounded px-1.5 py-0.5 bg-violet-100 text-violet-800">Traslado</span>}

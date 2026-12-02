@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import BuscadorSelect from "@/components/BuscadorSelect";
+import HoraOrden from "@/components/HoraOrden";
 import { friendlyError, fmtDocChofer } from "@/lib/util";
 
 let cache = null; // transportistas y choferes (una sola vez por visita)
@@ -56,6 +57,7 @@ export default function TransporteOrden({ orden, puede, onCambio }) {
           </button>
         )}
       </div>
+      <div className="px-3 pt-2"><HoraOrden orden={orden} puede={puede} onCambio={onCambio} /></div>
       {!edit && (
         <div className="px-3 py-2 text-[13px]">
           {hay ? (

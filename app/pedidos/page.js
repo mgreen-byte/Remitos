@@ -7,6 +7,7 @@ import NavBar from "@/components/NavBar";
 import PedidoUnidad from "@/components/PedidoUnidad";
 import RecorridoInterno from "@/components/RecorridoInterno";
 import AsignacionPedido, { ESTADOS_PEDIDO } from "@/components/AsignacionPedido";
+import HoraOrden from "@/components/HoraOrden";
 import { agrupar, usePlegados, usePref, CabeceraGrupo, BarraGrupos } from "@/components/GruposPlegables";
 import { ccAvisos } from "@/components/AvisoOrden";
 import { supabase } from "@/lib/supabaseClient";
@@ -400,12 +401,12 @@ function Pedidos({ profile }) {
             <div className="flex items-center gap-2 min-w-0">
               <b className="shrink-0">{r.numero}</b>
               <span className={`shrink-0 text-[11px] rounded px-1.5 py-0.5 ${cls}`}>{etCorta}</span>
-              <span className={`shrink-0 text-[12px] ${atras ? "text-red-700 font-medium" : f === hoy ? "text-emerald-700 font-medium" : "text-stone-500"}`}>{f ? (f === hoy ? "HOY" : fmtFecha(f).slice(0, 5)) : ""}</span>
+              <span className={`shrink-0 text-[12px] ${atras ? "text-red-700 font-medium" : f === hoy ? "text-emerald-700 font-medium" : "text-stone-500"}`}>{f ? (f === hoy ? "HOY" : fmtFecha(f).slice(0, 5)) : ""}{x.k === "o" && x.f.o.hora_presentacion ? ` ${String(x.f.o.hora_presentacion).slice(0, 5)}` : ""}</span>
             </div>
             <div className="truncate text-stone-600 text-[12.5px]">{r.origen} → {r.destino}{r.transp ? ` · ${r.transp}` : ""}</div>
           </div>
           {/* Escritorio: columnas */}
-          <span className={`hidden lg:block tabular-nums ${atras ? "text-red-700 font-semibold" : f === hoy ? "text-emerald-700 font-semibold" : "text-stone-700"}`}>{f ? (f === hoy ? "HOY" : fmtFecha(f)) : "—"}</span>
+          <span className={`hidden lg:block tabular-nums ${atras ? "text-red-700 font-semibold" : f === hoy ? "text-emerald-700 font-semibold" : "text-stone-700"}`}>{f ? (f === hoy ? "HOY" : fmtFecha(f)) : "—"}{x.k === "o" && x.f.o.hora_presentacion ? <span className="block text-[11.5px] font-normal text-stone-600">{String(x.f.o.hora_presentacion).slice(0, 5)} hs</span> : null}</span>
           <span className="hidden lg:flex items-center gap-1.5 min-w-0">
             <b className="truncate">{r.numero}</b>
             {r.chip && <span className={`shrink-0 text-[10.5px] rounded px-1 py-px ${r.chip[1]}`}>{r.chip[0]}</span>}
@@ -444,6 +445,7 @@ function Pedidos({ profile }) {
         </div>
         <div className="text-[13px] text-stone-700"><span className="text-stone-500">Carga en:</span> {f.deps.join(" · ")} <span className="text-stone-400">→</span> <span className="text-stone-500">Destinos:</span> {f.dest.join(" · ")}</div>
         <div className="text-[12px] text-stone-500">{f.clientes.join(" · ")}</div>
+        {f.estado !== "remitida" && <HoraOrden orden={o} puede={["admin", "logistica"].includes(profile.rol)} onCambio={cargar} />}
         {f.estado === "remitida" ? (
           <div className="text-[12.5px] text-stone-600">Ya está remitida entera y no tiene transporte pedido por la plataforma (por ejemplo, retiró el cliente). No hace falta asignar nada.</div>
         ) : (
