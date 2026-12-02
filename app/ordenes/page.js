@@ -307,6 +307,16 @@ function OrdenesInner({ profile }) {
   const deOtraPlanta = (l) => !poderAdmin && l.planta_id && l.planta_id !== miPlanta;
   const aCargar = efectivas.filter((l) => l.planta_id && !deOtraPlanta(l));
 
+  // Horario de presentación cargado junto con la orden (Excel o a mano). Solo si se eligió uno.
+  const fijarHoraNueva = async (ordenId, numero, hora) => {
+    if (!hora) return null;
+    let id = ordenId;
+    if (!id) { const { data: o } = await supabase.from("ordenes_carga").select("id").eq("numero", numero).maybeSingle(); id = o?.id; }
+    if (!id) return "no encontré la orden para guardar el horario";
+    const { error } = await supabase.rpc("fijar_hora_orden", { p_orden: id, p_hora: hora });
+    return error ? friendlyError(error) : null;
+  };
+
   const guardarPrev = async () => {
     setMsg(null);
     setGuardando(true);
@@ -327,6 +337,10 @@ function OrdenesInner({ profile }) {
     if (!error && String(prev.obs || "").trim()) {
       const r5 = await supabase.rpc("fijar_observaciones_orden", { p_orden: null, p_numero: up(prev.numero).trim(), p_texto: prev.obs });
       if (r5.error) setMsg({ tipo: "error", texto: "La orden se guardó, pero no pude guardar las observaciones: " + friendlyError(r5.error) });
+    }
+    if (!error && prev.hora) {
+      const e6 = await fijarHoraNueva(null, up(prev.numero).trim(), prev.hora);
+      if (e6) setMsg({ tipo: "error", texto: "La orden se guardó, pero no pude guardar el horario de presentación: " + e6 });
     }
     if (!error && prev.palletsAprox != null) {
       const r4 = await supabase.rpc("fijar_pallets_excel", { p_numero: up(prev.numero).trim(), p_pallets: prev.palletsAprox });
@@ -367,6 +381,10 @@ function OrdenesInner({ profile }) {
       const r5 = await supabase.rpc("fijar_observaciones_orden", { p_orden: data?.orden_id || null, p_numero: num, p_texto: prevT.obs });
       if (r5.error) setMsg({ tipo: "error", texto: "El traslado se guardó, pero no pude guardar las observaciones: " + friendlyError(r5.error) });
     }
+    if (!error && prevT.hora) {
+      const e6 = await fijarHoraNueva(data?.orden_id || null, num, prevT.hora);
+      if (e6) setMsg({ tipo: "error", texto: "El traslado se guardó, pero no pude guardar el horario de presentación: " + e6 });
+    }
     setGuardando(false);
     if (error) return setMsg({ tipo: "error", texto: friendlyError(error) });
     setResultado(data);
@@ -380,6 +398,7 @@ function OrdenesInner({ profile }) {
     const { data, error } = await supabase.rpc("crear_orden_manual", { p_numero: manual.numero, p_fecha: manual.fecha || null, p_modalidad: manual.modalidad || "soja" });
     if (error) return setMsg({ tipo: "error", texto: friendlyError(error) });
     if (manual.fechaCarga) await supabase.rpc("fijar_fecha_carga", { p_orden_id: data, p_fecha: manual.fechaCarga });
+    if (manual.hora) await fijarHoraNueva(data, null, manual.hora);
     setManual(null);
     await cargar();
     abrir(data);
@@ -395,6 +414,7 @@ function OrdenesInner({ profile }) {
     if (error) return setMsg({ tipo: "error", texto: friendlyError(error) });
     const origen = nuevoT.origen;
     if (nuevoT.fechaCarga) await supabase.rpc("fijar_fecha_carga", { p_orden_id: data, p_fecha: nuevoT.fechaCarga });
+    if (nuevoT.hora) await fijarHoraNueva(data, null, nuevoT.hora);
     setNuevoT(null);
     await cargar();
     await abrir(data);
@@ -726,6 +746,10 @@ function OrdenesInner({ profile }) {
                   <label className={lab}>Fecha prevista de carga (opcional)</label>
                   <input type="date" value={nuevoT.fechaCarga || ""} onChange={(e) => setNuevoT({ ...nuevoT, fechaCarga: e.target.value })} className={inp} />
                 </div>
+                <div>
+                  <label className={lab}>Horario de presentación (opcional)</label>
+                  <input type="time" value={nuevoT.hora || ""} onChange={(e) => setNuevoT({ ...nuevoT, hora: e.target.value })} className={inp} />
+                </div>
                 <div className="flex gap-2">
                   <button onClick={crearTraslado} disabled={!nuevoT.origen || !nuevoT.destino} className={btn}>Crear y agregar lotes</button>
                   <button onClick={() => setNuevoT(null)} className={btn2}>Cancelar</button>
@@ -810,6 +834,10 @@ function OrdenesInner({ profile }) {
                   <label className={lab}>Fecha prevista de carga (opcional)</label>
                   <input type="date" value={manual.fechaCarga || ""} onChange={(e) => setManual({ ...manual, fechaCarga: e.target.value })} className={inp} />
                 </div>
+                <div>
+                  <label className={lab}>Horario de presentación (opcional)</label>
+                  <input type="time" value={manual.hora || ""} onChange={(e) => setManual({ ...manual, hora: e.target.value })} className={inp} />
+                </div>
                 <div className="flex gap-2">
                   <button onClick={crearManual} className={btn}>Crear y agregar líneas</button>
                   <button onClick={() => setManual(null)} className={btn2}>Cancelar</button>
@@ -844,6 +872,10 @@ function OrdenesInner({ profile }) {
               <div>
                 <label className={lab}>Fecha prevista de carga</label>
                 <input type="date" value={prevT.fechaCarga || ""} onChange={(e) => setPrevT({ ...prevT, fechaCarga: e.target.value })} className={inp} />
+              </div>
+              <div>
+                <label className={lab}>Horario de presentación (opcional)</label>
+                <input type="time" value={prevT.hora || ""} onChange={(e) => setPrevT({ ...prevT, hora: e.target.value })} className={inp} />
               </div>
               <div className="sm:col-span-2 lg:col-span-4">
                 <label className={lab}>Observaciones para el depósito (van en el correo de aviso; no salen en el remito)</label>
@@ -902,6 +934,10 @@ function OrdenesInner({ profile }) {
               <div>
                 <label className={lab}>Fecha prevista de carga</label>
                 <input type="date" value={prev.fechaCarga || ""} onChange={(e) => setPrev({ ...prev, fechaCarga: e.target.value })} className={inp} />
+              </div>
+              <div>
+                <label className={lab}>Horario de presentación (opcional)</label>
+                <input type="time" value={prev.hora || ""} onChange={(e) => setPrev({ ...prev, hora: e.target.value })} className={inp} />
               </div>
               <div className="basis-full">
                 <label className={lab}>Observaciones para el depósito (van en el correo de aviso; no salen en el remito)</label>
