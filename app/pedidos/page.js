@@ -1,6 +1,8 @@
 "use client";
 // Pedidos de unidad (Admin y Logística): cada orden de carga activa a clientes se asigna a uno de los
 // transportes del portal, que la acepta (cargando chofer y patentes) o la rechaza.
+import { ListaConformesEntrega } from "@/components/ConformeEntrega";
+import { puedeBorrar as puedeBorrarConf } from "@/lib/conformes";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
@@ -41,6 +43,7 @@ function Pedidos({ profile }) {
   const [ordenes, setOrdenes] = useState([]);
   const [lineas, setLineas] = useState({});
   const [pedidos, setPedidos] = useState({});
+  const [confEnt, setConfEnt] = useState({}); // pedido de unidad -> remitos conformados que subió el transporte
   const [transportes, setTransportes] = useState([]);
   const [plantas, setPlantas] = useState([]);
   const [productos, setProductos] = useState([]);
@@ -83,6 +86,12 @@ function Pedidos({ profile }) {
     setLineas(ls);
     setPedidos(Object.fromEntries((p.data || []).filter((x) => x.orden_id).map((x) => [x.orden_id, x])));
     setTransportes(t.data || []);
+    supabase.from("entrega_conformes").select("id, pedido_id, path, nombre, tipo, created_at, subido_por, subido_por_nombre").order("created_at").limit(5000).then(({ data: ce, error: ee }) => {
+      if (ee) return;
+      const m = {};
+      for (const c of ce || []) (m[c.pedido_id] ||= []).push(c);
+      setConfEnt(m);
+    });
     setPlantas(pl.data || []);
     setProductos(pr.data || []);
     setCargando(false);
@@ -292,7 +301,10 @@ function Pedidos({ profile }) {
           </div>
         )}
         {e !== "pendiente" && e !== "cancelado" && (
+          <>
           <AsignacionPedido interno={pi} profile={profile} pedido={pi.pedido || null} transportes={transportes} cc={cc} onCambio={cargar} />
+          <ListaConformesEntrega lista={confEnt[pi.pedido?.id] || []} onBorrado={cargar} puedeBorrar={(c) => puedeBorrarConf(c, profile)} />
+          </>
         )}
         <div className="flex flex-wrap items-center gap-1.5">
           {e !== "cancelado" && (
@@ -454,6 +466,7 @@ function Pedidos({ profile }) {
           <span className="hidden lg:flex flex-col items-start gap-0.5">
             <span className={`text-[11.5px] font-medium rounded px-1.5 py-0.5 ${cls}`}>{etCorta}</span>
             {r.sinAvisar && <span className="text-[11px] text-amber-700">✉ sin avisar</span>}
+            {(confEnt[x.k === "o" ? pedidos[x.f.o.id]?.id : x.pi.pedido?.id] || []).length > 0 && <span className="text-[11px] text-emerald-700">📎 remito conformado</span>}
           </span>
           <span className={`text-stone-400 text-[11px] transition-transform ${abierta ? "rotate-90" : ""}`}>▶</span>
         </div>
@@ -477,7 +490,10 @@ function Pedidos({ profile }) {
         {f.estado === "remitida" ? (
           <div className="text-[12.5px] text-stone-600">Ya está remitida entera y no tiene transporte pedido por la plataforma (por ejemplo, retiró el cliente). No hace falta asignar nada.</div>
         ) : (
+          <>
           <AsignacionPedido orden={o} lineas={lineas[o.id] || []} plantas={plantas} profile={profile} pedido={pedidos[o.id] || null} transportes={transportes} cc={cc} onCambio={cargar} />
+          <ListaConformesEntrega lista={confEnt[pedidos[o.id]?.id] || []} onBorrado={cargar} puedeBorrar={(c) => puedeBorrarConf(c, profile)} />
+          </>
         )}
         <div className="flex"><button onClick={() => setAbierto(abierto === o.id ? null : o.id)} className="text-[12px] text-sky-700 underline px-1 ml-auto">{abierto === o.id ? "Ocultar recorrido" : "Ver recorrido"}</button></div>
         {abierto === o.id && <PedidoUnidad orden={o} lineas={lineas[o.id] || []} plantas={plantas} productos={productos} onCerrar={() => setAbierto(null)} />}

@@ -1,6 +1,7 @@
 "use client";
 // Portal de transportistas: sus pedidos de unidad. Aceptan (o rechazan) y, cuando la tienen, cargan la unidad:
 // chofer, patentes y tipo de equipo (completa el camión de la orden).
+import SubirConformeEntrega from "@/components/ConformeEntrega";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
@@ -42,6 +43,13 @@ function MisPedidos({ profile }) {
     setCargando(false);
     if (e) return setError(friendlyError(e));
     setLista(data || []);
+    // Remitos conformados que ya subió (si falta la migración, no rompe)
+    supabase.rpc("mis_conformes_entrega").then(({ data: cs, error: e2 }) => {
+      if (e2) return;
+      const m = {};
+      for (const c of cs || []) (m[c.pedido_id] ||= []).push({ ...c, subido_por_nombre: c.subido_por, subido_por: undefined });
+      setConfEnt(m);
+    });
     // Traslados: datos de la planta de destino (para mostrar a dónde va)
     const ids = [...new Set((data || []).map((x) => x.orden?.planta_destino_id).filter(Boolean))];
     if (ids.length) supabase.from("plantas").select("*").in("id", ids).then(({ data: pl }) => setPlantasD(pl || []));
@@ -50,6 +58,8 @@ function MisPedidos({ profile }) {
 
   const est = (x) => (x.orden.estado === "cancelada" ? "cancelado" : x.pedido.entrega_at ? "finalizado" : x.pedido.salida_at ? "en_viaje"
     : x.pedido.estado === "aceptado" ? (tieneUnidad(x.pedido, x.orden) ? "aceptado" : "falta") : x.pedido.estado);
+  const [confEnt, setConfEnt] = useState({}); // pedido_id -> remitos conformados subidos
+  const [recordar, setRecordar] = useState(null); // pedido recién entregado: recordarle el remito conformado
   const [cierre, setCierre] = useState(null); // { id, remito, cpe, km, kg_descargados } (internos, al marcar "Entregué")
   const viaje = async (id, paso, datos) => {
     setError("");
@@ -58,6 +68,7 @@ function MisPedidos({ profile }) {
     setGuardando(false);
     if (e) return setError(friendlyError(e));
     setCierre(null);
+    if (paso === "entrega") { setRecordar(id); setAbiertos((s0) => new Set([...s0, id])); }
     cargar();
   };
   const varios = new Set(lista.map((x) => x.pedido.transportista_id)).size > 1;
@@ -257,6 +268,10 @@ function MisPedidos({ profile }) {
                     {e === "en_viaje" && <button disabled={guardando} onClick={() => (pi ? setCierre({ id: p.id, remito: pi.remito || "", cpe: pi.cpe || "", km: pi.km ?? "", kg_descargados: pi.kg_descargados ?? "" }) : viaje(p.id, "entrega"))} className="px-3 py-2 rounded-md bg-indigo-700 text-white text-[14px] font-medium disabled:opacity-60">Entregué</button>}
                     {e === "en_viaje" && <button disabled={guardando} onClick={() => viaje(p.id, "deshacer")} className="px-3 py-2 text-[13px] text-stone-500 underline">Deshacer “Salí”</button>}
                   </div>
+                )}
+                {(e === "en_viaje" || (e === "finalizado" && p.entrega_at && Date.now() - new Date(p.entrega_at).getTime() < 7 * 864e5)) && (e === "finalizado" || recordar === p.id || (confEnt[p.id] || []).length > 0) && (
+                  <SubirConformeEntrega pedidoId={p.id} lista={confEnt[p.id] || []} recordar={recordar === p.id} onListo={cargar} onDespues={() => setRecordar(null)}
+                    puedeBorrar={(c) => c.created_at && new Date(c.created_at).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }) === hoy} />
                 )}
                 {cierre?.id === p.id && (
                   <div className="rounded-md border border-indigo-200 bg-indigo-50/50 p-3 space-y-2">
