@@ -364,6 +364,14 @@ function Pedidos({ profile }) {
             )}
           </div>
         )}
+        {(pi.historial || []).length > 0 && (
+          <details className="text-[12px] text-stone-600">
+            <summary className="cursor-pointer select-none text-stone-500">Historial ({pi.historial.length})</summary>
+            <ul className="mt-1 space-y-0.5 pl-3 border-l-2 border-stone-200">
+              {[...pi.historial].reverse().map((h, i) => <li key={i}><span className="text-stone-400">{h.at ? new Date(h.at).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""} · {h.por}</span> — {h.evento}</li>)}
+            </ul>
+          </details>
+        )}
         {abierto === pi.id && <RecorridoInterno pi={pi} onCerrar={() => setAbierto(null)} />}
       </div>
     );

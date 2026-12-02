@@ -45,6 +45,7 @@ function Formulario({ profile }) {
     await cargarLugares();
     setUbic(null);
   };
+  const [avisoEntregado, setAvisoEntregado] = useState(false);
   const [nuevoLugar, setNuevoLugar] = useState(null); // { para: "carga"|"descarga"|índice de parada, ...datos }
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -66,7 +67,8 @@ function Formulario({ profile }) {
       if (e) return setError(friendlyError(e));
       const x = (data || []).find((y) => y.id === editId);
       if (!x) return setError("No encontré el pedido.");
-      if (!x.editable) setError(profile.rol === "solicitante" ? "Este pedido ya fue asignado a un transporte: los cambios pedíselos a Logística." : "El pedido está cancelado o finalizado.");
+      if (!x.editable) setError(profile.rol === "solicitante" ? "Este pedido ya fue asignado a un transporte: los cambios pedíselos a Logística." : x.estado === "cancelado" ? "El pedido está cancelado." : "El pedido ya se entregó: solo el administrador lo puede modificar.");
+      if (x.editable && x.pedido?.entrega_at) setAvisoEntregado(true);
       setNumero(x.numero);
       setF({ fecha_carga: x.fecha_carga || "", hora: x.hora || "", area_id: x.area_id || "", camiones: 1, tipo_carga_id: x.tipo_carga_id || "", kg: fmtAR(x.kg), bolsas: x.bolsas ?? "", pallets: x.pallets ?? "", tipo_unidad: x.tipo_unidad || "", traspaso: !!x.traspaso, comentarios: x.comentarios || "",
         departamento_id: x.departamento_id || "", clase_id: x.clase_id || "", subsidiaria_id: x.subsidiaria_id || "", cuenta_id: x.cuenta_id || "", categoria_id: x.categoria_id || "" });
@@ -181,6 +183,7 @@ function Formulario({ profile }) {
           <h1 className="text-[20px] sm:text-[22px] font-semibold text-stone-900">{editId ? `Modificar pedido ${numero}` : "Nuevo pedido de unidad"}</h1>
           <p className="text-stone-500 text-[13px]">Movimientos internos (no entregas a clientes). Logística lo confirma y lo asigna a un transporte; lo seguís en “Mis pedidos”.</p>
         </header>
+        {avisoEntregado && <div className="text-[13px] rounded p-3 border bg-amber-50 border-amber-300 text-amber-900">Este pedido <b>ya se entregó</b>. Lo que cambies es para que el sistema refleje lo que pasó realmente: queda en el historial qué cambió, quién y cuándo. No se le vuelve a avisar al transporte.</div>}
 
         <section className="panel p-4 space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
