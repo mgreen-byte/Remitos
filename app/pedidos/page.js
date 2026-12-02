@@ -103,10 +103,30 @@ function Pedidos({ profile }) {
   }).filter((f) => f.ls.length), [ordenes, lineas, pedidos, plantas]);
 
   // Órdenes e internos juntos, filtrados por tipo
-  const items = useMemo(() => [
+  // Filtro por transporte (el del pedido; si no hay pedido, el camión cargado en la orden / interno)
+  const [fTransp, setFTransp] = useState(() => { try { return localStorage.getItem("pedidosTransp") || ""; } catch { return ""; } });
+  const cambiarTransp = (v) => { setFTransp(v); try { localStorage.setItem("pedidosTransp", v); } catch {} };
+  const transpDe = (x) => (x.k === "o" ? pedidos[x.f.o.id]?.transportista_id || x.f.o.transportista_id : x.pi.pedido?.transportista_id || x.pi.transportista_id) || "";
+  const itemsTipo = useMemo(() => [
     ...filas.map((f) => ({ k: "o", id: f.o.id, estado: f.estado, f, tipo: f.o.modalidad === "traslado" ? "traslados" : "clientes" })),
     ...internos.map((pi) => ({ k: "i", id: pi.id, estado: tabInterno(estadoInterno(pi)), pi, tipo: "internos" })),
   ].filter((x) => tipo === "todos" || x.tipo === tipo), [filas, internos, tipo]);
+  const CERRADOS = ["finalizado", "cancelado", "desestimado", "remitida", "retira"];
+  const opcionesTransp = useMemo(() => {
+    const m = new Map();
+    for (const x of itemsTipo) {
+      const id = transpDe(x) || "__sin";
+      const e = m.get(id) || { id, nombre: id === "__sin" ? "Sin transporte" : nomT(id) || "(transporte)", total: 0, pend: 0 };
+      e.total++;
+      if (!CERRADOS.includes(x.estado)) e.pend++;
+      m.set(id, e);
+    }
+    return [...m.values()].sort((a, b) => (a.id === "__sin") - (b.id === "__sin") || a.nombre.localeCompare(b.nombre));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemsTipo, pedidos, transportes]);
+  const items = useMemo(() => (!fTransp ? itemsTipo : itemsTipo.filter((x) => (transpDe(x) || "__sin") === fTransp)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [itemsTipo, fTransp, pedidos]);
   const cuenta = (e) => items.filter((x) => x.estado === e).length;
   const datos = (x) => (x.k === "o"
     ? { numero: x.f.o.numero, creada: x.f.o.created_at, fecha: x.f.o.fecha_carga, p: pedidos[x.f.o.id] }
@@ -481,6 +501,12 @@ function Pedidos({ profile }) {
         </div>
         <div className="flex flex-wrap gap-2 items-center">
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar orden, cliente, destino, transporte…" className="border border-stone-300 rounded-md px-3 py-2 text-sm w-full sm:w-80" />
+          <select value={fTransp} onChange={(e) => cambiarTransp(e.target.value)} className={`border rounded-md px-2 py-2 text-[13px] max-w-[320px] ${fTransp ? "border-emerald-600 bg-emerald-50 text-emerald-900 font-medium" : "border-stone-300 bg-white text-stone-800"}`}>
+            <option value="">Todos los transportes</option>
+            {fTransp && !opcionesTransp.some((t) => t.id === fTransp) && <option value={fTransp}>{fTransp === "__sin" ? "Sin transporte" : nomT(fTransp) || "(transporte)"} · 0</option>}
+            {opcionesTransp.map((t) => <option key={t.id} value={t.id}>{t.nombre} · {t.pend} pendiente{t.pend === 1 ? "" : "s"}{t.total > t.pend ? ` (${t.total} en total)` : ""}</option>)}
+          </select>
+          {fTransp && <button onClick={() => cambiarTransp("")} className="text-[12.5px] text-stone-500 underline">Quitar filtro</button>}
           <label className="text-[13px] text-stone-500 flex items-center gap-1.5 sm:ml-auto">Ordenar por
             <select value={orden} onChange={(e) => cambiarOrden(e.target.value)} className="border border-stone-300 rounded-md px-2 py-1.5 text-[13px] bg-white text-stone-800">
               {Object.entries(ORDENES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
