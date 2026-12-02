@@ -47,6 +47,8 @@ export default function AuthGuard({ children, adminOnly, roles }) {
         router.replace(profile.rol === "transportista" ? "/mis-pedidos" : profile.rol === "solicitante" ? "/solicitudes" : profile.rol === "consulta" || profile.rol === "logistica" ? "/inicio" : "/generar");
         return;
       }
+      // Solo vista con planta asignada: ve únicamente lo de esa planta (como un despacho, sin modificar nada)
+      profile.consultaPlanta = profile.rol === "consulta" && !!profile.planta_id;
       setState({ loading: false, profile, notice: "" });
     })();
     return () => {

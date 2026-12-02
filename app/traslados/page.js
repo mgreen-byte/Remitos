@@ -17,7 +17,7 @@ export default function TrasladosPage() {
 const ordenTxt = (r) => (r.orden_carga ? (r.orden_salida ? `${r.orden_carga} · ${r.orden_salida}` : r.orden_carga) : "");
 
 function TrasladosInner({ profile }) {
-  const esAdmin = profile.rol === "admin" || profile.rol === "consulta" || profile.rol === "logistica"; // ve todas las plantas
+  const esAdmin = (profile.rol === "admin" || profile.rol === "consulta" || profile.rol === "logistica") && !profile.consultaPlanta; // ve todas las plantas
   const soloLectura = profile.rol === "consulta" || profile.rol === "logistica";
   const miPlanta = profile.planta?.id || null;
   const [tab, setTab] = useState("entrantes");

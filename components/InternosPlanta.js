@@ -23,7 +23,7 @@ export function useInternosPlanta() {
 export default function InternosPlanta({ profile, datos, resaltar }) {
   const { lista, error } = datos;
   const puedeRemitir = ["admin", "logistica", "operador"].includes(profile.rol);
-  const verTodas = ["admin", "logistica", "consulta"].includes(profile.rol);
+  const verTodas = ["admin", "logistica", "consulta"].includes(profile.rol) && !profile.consultaPlanta;
   const [planta, setPlanta] = useState("");
   const [abiertos, setAbiertos] = useState(() => new Set());
   useEffect(() => {

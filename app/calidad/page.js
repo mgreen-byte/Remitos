@@ -10,7 +10,7 @@ import { ESTADOS_CALIDAD, calidadInfo, calKey, traerDatosLotes } from "@/lib/cal
 import { useRubro, plantaPasa } from "@/lib/rubro";
 
 export default function CalidadPage() {
-  return <AuthGuard roles={["admin", "logistica"]}>{(profile) => <CalidadInner profile={profile} />}</AuthGuard>;
+  return <AuthGuard roles={["admin", "logistica", "consulta"]}>{(profile) => <CalidadInner profile={profile} />}</AuthGuard>;
 }
 
 const inputCls = "border border-stone-300 rounded px-2 py-1.5 text-sm bg-white";
@@ -21,7 +21,8 @@ function CalidadInner({ profile }) {
   const [cargando, setCargando] = useState(true);
   const [q, setQ] = useState("");
   const [fEstado, setFEstado] = useState("");
-  const [fPlanta, setFPlanta] = useState("");
+  const soloLectura = profile.rol === "consulta"; // solo vista: no cambia el estado de calidad
+  const [fPlanta, setFPlanta] = useState(profile.consultaPlanta ? profile.planta_id : "");
   const [fCat, setFCat] = useRubro(); // filtro soja / maíz = selector global de la franja
   const [soloStock, setSoloStock] = useState(true);
   const [sel, setSel] = useState({});
@@ -129,7 +130,7 @@ function CalidadInner({ profile }) {
           </label>
         </div>
 
-        <div className="panel p-3 flex flex-wrap gap-2 items-center sticky top-0 z-10">
+        {!soloLectura && <div className="panel p-3 flex flex-wrap gap-2 items-center sticky top-0 z-10">
           <span className="text-[13px] text-stone-700"><b>{idsSel.length}</b> lote{idsSel.length === 1 ? "" : "s"} tildado{idsSel.length === 1 ? "" : "s"}</span>
           <select value={nuevo} onChange={(e) => setNuevo(e.target.value)} className={inputCls}>
             <option value="">Pasar a…</option>
@@ -137,7 +138,7 @@ function CalidadInner({ profile }) {
           </select>
           <button disabled={busy || !nuevo || !idsSel.length} onClick={aplicar} className="bg-emerald-700 text-white text-sm px-4 py-1.5 rounded disabled:opacity-40">{busy ? "Aplicando…" : "Aplicar"}</button>
           {idsSel.length > 0 && <button onClick={() => setSel({})} className="text-xs text-stone-500 underline">Limpiar selección</button>}
-        </div>
+        </div>}
 
         {msg.texto && <div className={`text-sm rounded p-2 border ${msg.tipo === "ok" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-300 text-red-700"}`}>{msg.texto}</div>}
 
@@ -145,7 +146,7 @@ function CalidadInner({ profile }) {
           <table className="w-full text-sm">
             <thead className="text-xs text-stone-500 bg-stone-50">
               <tr>
-                <th className="p-2 pl-4 w-8"><input type="checkbox" title="Tildar todos los que se ven" checked={todos} onChange={(e) => setSel(e.target.checked ? { ...sel, ...Object.fromEntries(visibles.map((f) => [f.k, true])) } : {})} /></th>
+                <th className="p-2 pl-4 w-8">{!soloLectura && <input type="checkbox" title="Tildar todos los que se ven" checked={todos} onChange={(e) => setSel(e.target.checked ? { ...sel, ...Object.fromEntries(visibles.map((f) => [f.k, true])) } : {})} />}</th>
                 <th className="text-left p-2">Producto</th>
                 <th className="text-left p-2">Lote</th>
                 <th className="text-left p-2">Estado</th>
@@ -157,8 +158,8 @@ function CalidadInner({ profile }) {
               {cargando && <tr><td colSpan={6} className="p-6 text-center text-stone-400">Cargando…</td></tr>}
               {!cargando && !visibles.length && <tr><td colSpan={6} className="p-6 text-center text-stone-400">No hay lotes con esos filtros.</td></tr>}
               {visibles.map((f) => (
-                <tr key={f.k} className={`border-t border-stone-100 cursor-pointer ${sel[f.k] ? "bg-emerald-50" : ""}`} onClick={() => setSel({ ...sel, [f.k]: !sel[f.k] })}>
-                  <td className="p-2 pl-4"><input type="checkbox" checked={!!sel[f.k]} onChange={() => {}} /></td>
+                <tr key={f.k} className={`border-t border-stone-100 ${soloLectura ? "" : "cursor-pointer"} ${sel[f.k] ? "bg-emerald-50" : ""}`} onClick={() => !soloLectura && setSel({ ...sel, [f.k]: !sel[f.k] })}>
+                  <td className="p-2 pl-4">{!soloLectura && <input type="checkbox" checked={!!sel[f.k]} onChange={() => {}} />}</td>
                   <td className="p-2">{nombreConPresentacion(f.producto?.nombre, f.producto?.presentacion)}</td>
                   <td className="p-2 font-mono whitespace-nowrap">{f.lote}{f.calibre && <span className="ml-2 font-sans text-[11px] font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800">Calibre {f.calibre}</span>}</td>
                   <td className="p-2 whitespace-nowrap">

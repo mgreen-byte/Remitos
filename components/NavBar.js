@@ -111,27 +111,28 @@ export default function NavBar({ profile, children }) {
       });
     }
     // COT pendientes: el operador ve los de su planta; admin y consulta, todos.
-    if (profile.rol !== "operador" || profile.planta?.id) {
+    const dePlanta = profile.rol === "operador" || profile.consultaPlanta;
+    if (!dePlanta || profile.planta?.id) {
       let qc = supabase.from("v_cot_pendientes").select("remito_id", { count: "exact", head: true });
-      if (profile.rol === "operador") qc = qc.eq("planta_id", profile.planta.id);
+      if (dePlanta) qc = qc.eq("planta_id", profile.planta.id);
       qc.then(({ count }) => setAvisoCot(count || 0));
     }
     let q = supabase.from("remitos").select("id", { count: "exact", head: true }).eq("tipo", "traslado").eq("estado", "en_transito");
-    if (profile.rol === "operador") {
+    if (dePlanta) {
       if (!profile.planta?.id) return;
       q = q.eq("planta_destino_id", profile.planta.id);
     }
     q.then(({ count }) => setPendientes(count || 0));
     // Conformes de salida: el operador, los de su planta; el resto, todos los que puede ver.
-    if (profile.rol !== "operador" || profile.planta?.id) {
+    if (!dePlanta || profile.planta?.id) {
       let qf = supabase.from("v_conformes_pendientes").select("clave", { count: "exact", head: true });
-      if (profile.rol === "operador") qf = qf.eq("planta_id", profile.planta.id);
+      if (dePlanta) qf = qf.eq("planta_id", profile.planta.id);
       qf.then(({ count, error }) => setAvisoConf(error ? 0 : count || 0));
     }
     // Órdenes de carga activas con algo pendiente de remitir (la planta: las que tienen renglones suyos)
-    if (profile.rol !== "operador" || profile.planta?.id) {
+    if (!dePlanta || profile.planta?.id) {
       let qo = supabase.from("v_ordenes_lineas_saldo").select("orden_id").eq("orden_estado", "activa").gt("saldo", 0).limit(5000);
-      if (profile.rol === "operador") qo = qo.eq("planta_id", profile.planta.id);
+      if (dePlanta) qo = qo.eq("planta_id", profile.planta.id);
       qo.then(({ data, error }) => setAvisoOc(error ? 0 : new Set((data || []).map((x) => x.orden_id)).size));
     }
     // Talonarios: la planta ve los que faltan confirmar; el admin, las pérdidas reportadas.
@@ -149,12 +150,12 @@ export default function NavBar({ profile, children }) {
     ...(rol === "admin" || rol === "logistica" ? [["/pedidos", "Pedidos de unidad", "pedidos"]] : []),
     ...(rol === "admin" || rol === "consulta" || rol === "logistica" ? [["/despachos", "Despachos", "despachos"], ["/movimientos", "Movimientos", "historial"]] : []),
     ["/stock", "Stock", "stock"],
-    ...(rol === "admin" || rol === "logistica" ? [["/calidad", "Calidad", "calidad"]] : []),
+    ...(rol === "admin" || rol === "logistica" || rol === "consulta" ? [["/calidad", "Calidad", "calidad"]] : []),
     ["/traslados", "Traslados", "traslados"],
-    ["/talonarios", "Talonarios", "talonarios"],
+    ...(profile?.consultaPlanta ? [] : [["/talonarios", "Talonarios", "talonarios"]]),
     ["/conformes", "Conformes", "conformes"],
     ["/historial", "Historial", "historial"],
-    ["/cot", "COT", "cot"],
+    ...(profile?.consultaPlanta ? [] : [["/cot", "COT", "cot"]]),
     // Los maestros de transportes y choferes: admin (edita) (consulta no los ve).
     ...(rol === "admin" ? [["/transportes", "Transportes", "transportes"], ["/choferes", "Choferes", "choferes"]] : []),
     ...(rol === "admin" ? [["/reportes", "Reportes", "reportes"]] : []),

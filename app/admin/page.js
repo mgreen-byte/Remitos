@@ -102,7 +102,7 @@ function AdminInner({ profile }) {
             }
             columns={[
               { key: "nombre", label: "Nombre", type: "text", upper: true },
-              { key: "rol", label: "Rol", type: "select", options: [{ value: "operador", label: "Despacho de planta" }, { value: "consulta", label: "Solo vista" }, { value: "logistica", label: "Logística" }, { value: "admin", label: "Administrador" }, { value: "transportista", label: "Transportista (portal)" }, { value: "solicitante", label: "Solicitante (pide unidades)" }] },
+              { key: "rol", label: "Rol", type: "select", options: [{ value: "operador", label: "Despacho de planta" }, { value: "consulta", label: "Solo vista (con planta: solo esa planta)" }, { value: "logistica", label: "Logística" }, { value: "admin", label: "Administrador" }, { value: "transportista", label: "Transportista (portal)" }, { value: "solicitante", label: "Solicitante (pide unidades)" }] },
               { key: "area_id", label: "Área (solo rol Solicitante)", type: "select", nullable: true, options: areas.map((a) => ({ value: a.id, label: a.nombre })) },
               { key: "transportistas_ids", label: "Transportes (solo rol Transportista)", type: "multi", options: (transportes.some((t) => t.portal) ? transportes.filter((t) => t.portal) : transportes).map((t) => ({ value: t.id, label: t.nombre })) },
               { key: "planta_id", label: "Planta", type: "select", nullable: true, options: plantas.map((p) => ({ value: p.id, label: p.nombre })) },

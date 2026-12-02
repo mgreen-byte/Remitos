@@ -30,7 +30,7 @@ export default function HistorialPage() {
 }
 
 function HistorialInner({ profile }) {
-  const esAdmin = profile.rol === "admin" || profile.rol === "consulta" || profile.rol === "logistica"; // ve todas las plantas
+  const esAdmin = (profile.rol === "admin" || profile.rol === "consulta" || profile.rol === "logistica") && !profile.consultaPlanta; // ve todas las plantas
   const soloLectura = profile.rol === "consulta"; // no reimprime ni anula
   const puedeAnular = !soloLectura && profile.rol !== "logistica"; // Logística reimprime pero no anula
   const [plantas, setPlantas] = useState([]);

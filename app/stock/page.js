@@ -20,7 +20,7 @@ export default function StockPage() {
 }
 
 function StockInner({ profile }) {
-  const esAdmin = profile.rol === "admin" || profile.rol === "consulta" || profile.rol === "logistica"; // elige planta
+  const esAdmin = (profile.rol === "admin" || profile.rol === "consulta" || profile.rol === "logistica") && !profile.consultaPlanta; // elige planta
   const soloLectura = profile.rol === "consulta";
   // La planta no ajusta stock: las novedades las carga Logística o el administrador.
   const puedeAjustar = profile.rol === "admin" || profile.rol === "logistica";

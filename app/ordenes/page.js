@@ -65,7 +65,7 @@ function OrdenesInner({ profile }) {
   const [filtro, setFiltro] = useState("pendientes");
   const [buscar, setBuscar] = useState("");
   const [orden, setOrden] = useState("pend"); // pend | num_asc | num_desc | carga_asc | carga_desc | creada_desc | creada_asc | cli_asc | cli_desc
-  const [plantaSel, setPlantaSel] = useState(profile.rol === "operador" && miPlanta ? miPlanta : ""); // despacho a clientes
+  const [plantaSel, setPlantaSel] = useState((profile.rol === "operador" || profile.consultaPlanta) && miPlanta ? miPlanta : ""); // despacho a clientes
   const [expo, setExpo] = useState(null); // {desde, hasta, planta, trasl, trabajando, aviso} — descarga de entregas (solo admin)
   const [origenSel, setOrigenSel] = useState(""); // traslados
   const [destinoSel, setDestinoSel] = useState("");

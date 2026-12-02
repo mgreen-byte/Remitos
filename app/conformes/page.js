@@ -18,7 +18,7 @@ const inputCls = "border border-stone-300 rounded-md px-3 py-2 text-[15px] sm:te
 const MOD = { soja: "Soja", maiz: "Maíz", traslado: "Traslado" };
 
 function ConformesInner({ profile }) {
-  const veTodo = profile.rol !== "operador";
+  const veTodo = profile.rol !== "operador" && !profile.consultaPlanta;
   const esAdmin = profile.rol === "admin";
   const miPlanta = profile.planta?.id || null;
   const [tab, setTab] = useState("pendientes");
