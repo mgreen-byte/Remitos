@@ -10,6 +10,7 @@ import PedidoUnidad from "@/components/PedidoUnidad";
 import RecorridoInterno from "@/components/RecorridoInterno";
 import AsignacionPedido, { ESTADOS_PEDIDO } from "@/components/AsignacionPedido";
 import HoraOrden from "@/components/HoraOrden";
+import ParadasExtraOrden from "@/components/ParadasExtraOrden";
 import { agrupar, usePlegados, usePref, CabeceraGrupo, BarraGrupos } from "@/components/GruposPlegables";
 import { ccAvisos } from "@/components/AvisoOrden";
 import { supabase } from "@/lib/supabaseClient";
@@ -512,6 +513,7 @@ function Pedidos({ profile }) {
         <div className="text-[13px] text-stone-700"><span className="text-stone-500">Carga en:</span> {f.deps.join(" · ")} <span className="text-stone-400">→</span> <span className="text-stone-500">Destinos:</span> {f.dest.join(" · ")}</div>
         <div className="text-[12px] text-stone-500">{f.clientes.join(" · ")}</div>
         {f.estado !== "remitida" && <HoraOrden orden={o} puede={["admin", "logistica"].includes(profile.rol)} onCambio={cargar} />}
+        {f.estado !== "remitida" && <ParadasExtraOrden orden={o} plantas={plantas} puede={["admin", "logistica"].includes(profile.rol)} onCambio={cargar} />}
         {f.estado === "remitida" ? (
           <div className="text-[12.5px] text-stone-600">Ya está remitida entera y no tiene transporte pedido por la plataforma (por ejemplo, retiró el cliente). No hace falta asignar nada.</div>
         ) : (

@@ -36,24 +36,35 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
   }, [idsDep]);
   const plantaDe = (id) => frescas[id] || plantas.find((p) => p.id === id) || null;
 
+  // Paradas extra (p. ej. recargar en un distribuidor): las agrega Logística en la orden
+  const extras = useMemo(() => (Array.isArray(orden.paradas_extra) ? orden.paradas_extra : []), [orden.paradas_extra]);
   // Coordenadas de depósitos y paradas
-  const [cd, setCd] = useState(null); // { dep: {planta_id: coords}, par: [coords] }
+  const [cd, setCd] = useState(null); // { dep: {planta_id: coords}, par: [coords], ex: [coords] }
   useEffect(() => {
     let vivo = true;
     (async () => {
       const dep = {};
       for (const d of base.depositos) dep[d.planta_id] = await coordsDe(plantaDe(d.planta_id)?.gps);
       const par = await Promise.all(paradas.map((p) => coordsDe(p.gps)));
-      if (vivo) setCd({ dep, par });
+      const ex = await Promise.all(extras.map((p) => (p.gps ? coordsDe(p.gps).catch(() => null) : null)));
+      if (vivo) setCd({ dep, par, ex });
     })();
     return () => { vivo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idsDep, Object.keys(frescas).length, paradas.map((p) => p.gps).join("|")]);
+  }, [idsDep, Object.keys(frescas).length, paradas.map((p) => p.gps).join("|"), extras.map((p) => p.gps).join("|")]);
 
   // Recorrido: cargas y descargas intercaladas. Automático (respeta el orden de descarga de la orden y
   // carga cada depósito antes de la primera descarga que lo necesita, con la menor distancia) o a mano (↑↓).
   const [manual, setManual] = useState(null);
-  const auto = useMemo(() => ordenarRecorrido(base.depositos, paradas, cd), [cd, idsDep, paradas]);
+  useEffect(() => setManual(null), [extras.length]);
+  const auto = useMemo(() => {
+    const o = ordenarRecorrido(base.depositos, paradas, cd);
+    if (!extras.length) return o;
+    // Las paradas extra van después de la última carga en planta (antes de las descargas a clientes)
+    let ult = -1; o.forEach((k, i) => { if (k[0] === "d") ult = i; });
+    return [...o.slice(0, ult + 1), ...extras.map((_, i) => `x:${i}`), ...o.slice(ult + 1)];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cd, idsDep, paradas, extras]);
   const claves = manual || auto;
   const depDe = (id) => ({ ...base.depositos.find((d) => d.planta_id === id), planta: plantaDe(id) });
   const faltas = faltaCargar(claves, paradas);
@@ -64,7 +75,7 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
     [o[i], o[j]] = [o[j], o[i]];
     setManual(o);
   };
-  const ptDe = (k) => (k[0] === "d" ? cd?.dep?.[k.slice(2)] : cd?.par?.[Number(k.slice(2))]);
+  const ptDe = (k) => (k[0] === "d" ? cd?.dep?.[k.slice(2)] : k[0] === "x" ? cd?.ex?.[Number(k.slice(2))] : cd?.par?.[Number(k.slice(2))]);
 
   // Km de cada tramo del recorrido. Puntos sin ubicación no entran.
   const [km, setKm] = useState({ tramo: [], total: null, estimado: false, faltan: 0, cargando: true });
@@ -104,6 +115,7 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
   const paraDe = (id) => [...new Set(paradas.flatMap((pa) => pa.clientes.filter((c) => c.items.some((it) => it.planta_id === id)).map((c) => c.cliente)))];
   const pasos = claves.map((k, i) => (k[0] === "d"
     ? { tipo: "carga", clave: k, dep: depDe(k.slice(2)), km: km.tramo[i], para: paraDe(k.slice(2)) }
+    : k[0] === "x" ? { tipo: "extra", clave: k, ex: extras[Number(k.slice(2))], km: km.tramo[i] }
     : { tipo: "descarga", clave: k, pa: paradas[Number(k.slice(2))], km: km.tramo[i] }));
   const depositos = base.depositos.map((d) => depDe(d.planta_id));
   const nCarga = Object.fromEntries(pasos.map((x, i) => [x.tipo === "carga" ? x.dep.planta_id : "", i + 1]).filter((x) => x[0]));
@@ -191,6 +203,23 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
                   {pl.gps ? <a href={urlMaps(pl.gps)} target="_blank" rel="noreferrer" className="text-sky-700 underline">Ubicación en Maps</a> : <div className="text-red-700">Sin ubicación de Maps (Administración → Plantas)</div>}
                   <div>Contacto: {[pl.contacto_nombre, pl.contacto_telefono].filter(Boolean).join(" · ") || <span className="text-amber-700">sin cargar</span>} · Horario: {pl.horario_atencion || <span className="text-amber-700">sin cargar</span>}</div>
                   <div className="font-medium">Se carga: {fmt(x.dep.unidades)} u. · {fmt(x.dep.kg)} kg{depositos.length > 1 && x.para.length ? <span className="font-normal text-stone-500"> · para {x.para.join(", ")}</span> : null}</div>
+                </div>
+              );
+            }
+            if (x.tipo === "extra") {
+              const ex = x.ex || {};
+              return (
+                <div key={x.clave} className="rounded border border-amber-300 bg-amber-50/60 p-3 text-[13px] space-y-0.5">
+                  <div className="flex items-start gap-2">
+                    <span className="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-600 text-white text-[11px] font-semibold">{i + 1}</span>
+                    <div className="font-medium flex-1"><span className="text-amber-800">{ex.accion === "descarga" ? "DESCARGA" : "RECARGA"}</span> · {String(ex.nombre || "").split("|")[0].trim()} <span className="font-normal text-[11.5px] text-stone-500">parada extra</span></div>
+                    {i > 0 && <span className="text-[12px] text-emerald-800 bg-emerald-50 rounded-full px-2">{kmTxt(x.km)}</span>}
+                    {pasos.length > 2 && !soloLectura && flechas}
+                  </div>
+                  <div className="text-stone-600">{[ex.domicilio, ex.localidad, ex.provincia].filter(Boolean).join(", ") || "Sin domicilio"}</div>
+                  {ex.gps ? <a href={urlMaps(ex.gps)} target="_blank" rel="noreferrer" className="text-sky-700 underline">Ubicación en Maps</a> : <div className="text-red-700">Sin ubicación de Maps</div>}
+                  {(ex.contacto || ex.telefono || ex.horario) && <div>Contacto: {[ex.contacto, ex.telefono].filter(Boolean).join(" · ") || "—"}{ex.horario ? ` · Horario: ${ex.horario}` : ""}</div>}
+                  {ex.detalle && <div className="font-medium">{ex.accion === "descarga" ? "Se descarga" : "Se carga"}: {ex.detalle}</div>}
                 </div>
               );
             }

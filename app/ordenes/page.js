@@ -1,5 +1,6 @@
 "use client";
 
+import ParadasExtraOrden from "@/components/ParadasExtraOrden";
 import InternosPlanta, { useInternosPlanta } from "@/components/InternosPlanta";
 import PedidoUnidad from "@/components/PedidoUnidad";
 import { confirmar } from "@/lib/confirmar";
@@ -1166,6 +1167,7 @@ function OrdenesInner({ profile }) {
                         <AsignacionPedido orden={o} lineas={ls} plantas={plantas} profile={profile} onCambio={cargar} conTitulo />
                       )}
                       {o.estado !== "anulada" && <TransporteOrden orden={o} puede={["admin", "logistica", "operador"].includes(profile.rol)} puedeHora={["admin", "logistica"].includes(profile.rol)} onCambio={cargar} />}
+                      {o.estado !== "anulada" && ((o.paradas_extra || []).length > 0 || ["admin", "logistica"].includes(profile.rol)) && <div className="mt-2"><ParadasExtraOrden orden={o} plantas={plantas} puede={["admin", "logistica"].includes(profile.rol)} onCambio={cargar} /></div>}
                       {o.estado !== "anulada" && <ConformesOrden ordenId={o.id} lineaIds={ls.map((l) => l.id)} plantas={plantas} profile={profile} onCambio={cargarFaltaConf} />}
                       {o.estado === "anulada" && (
                         <div className="text-[12.5px] text-red-700 bg-red-50 border border-red-200 rounded p-2">Anulada por {o.anulada_por_nombre} el {new Date(o.anulada_at).toLocaleString("es-AR")}. Motivo: {o.motivo_anulacion}</div>
