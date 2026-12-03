@@ -2,6 +2,7 @@
 // Portal de transportistas: sus pedidos de unidad. Aceptan (o rechazan) y, cuando la tienen, cargan la unidad:
 // chofer, patentes y tipo de equipo (completa el camión de la orden).
 import SubirConformeEntrega from "@/components/ConformeEntrega";
+import LinkChofer from "@/components/LinkChofer";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
@@ -278,6 +279,7 @@ function MisPedidos({ profile }) {
                     {e === "en_viaje" && <button disabled={guardando} onClick={() => viaje(p.id, "deshacer")} className="px-3 py-2 text-[13px] text-stone-500 underline">Deshacer “Salí”</button>}
                   </div>
                 )}
+                {!f && !cierre && ["aceptado", "en_viaje"].includes(e) && <LinkChofer pedidoId={p.id} numero={o.numero} fecha={o.fecha_carga} hora={pi ? pi.hora : o.hora_presentacion} chofer={o.chofer?.nombre} />}
                 {(e === "en_viaje" || (e === "finalizado" && p.entrega_at && Date.now() - new Date(p.entrega_at).getTime() < 7 * 864e5)) && (e === "finalizado" || recordar === p.id || (confEnt[p.id] || []).length > 0) && (
                   <SubirConformeEntrega pedidoId={p.id} lista={confEnt[p.id] || []} recordar={recordar === p.id} onListo={cargar} onDespues={() => setRecordar(null)}
                     puedeBorrar={(c) => c.created_at && new Date(c.created_at).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }) === hoy} />

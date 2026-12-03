@@ -240,7 +240,7 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
                   {pasos.length > 2 && !soloLectura && flechas}
                 </div>
                 <div className="overflow-x-auto border-t border-stone-100">
-                  <table className="w-full text-[12.5px]">
+                  <table className="tabla-movil w-full text-[12.5px]">
                     <thead className="bg-stone-50 text-[11.5px] text-stone-500">
                       <tr><th className="p-1.5 pl-3 text-left">Cliente</th><th className="p-1.5 text-left">Material / Variedad · lote</th><th className="p-1.5 text-left">O/V</th>{depositos.length > 1 && <th className="p-1.5 text-left">Cargado en</th>}<th className="p-1.5 text-right">Cant.</th><th className="p-1.5 pr-3 text-right">Kg</th></tr>
                     </thead>
