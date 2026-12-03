@@ -9,6 +9,7 @@ import PedidoUnidad from "@/components/PedidoUnidad";
 import RecorridoInterno from "@/components/RecorridoInterno";
 import { nombrePunto, lugarTexto, cargaTexto, horaTexto, detalleParada } from "@/lib/pedidosInternos";
 import { supabase } from "@/lib/supabaseClient";
+import { confirmar } from "@/lib/confirmar";
 import { fmtFecha, fmtNum, friendlyError, fmtDocChofer } from "@/lib/util";
 import { TIPOS_UNIDAD } from "@/lib/pedidoUnidad";
 import { tieneUnidad, lineasConDestino } from "@/lib/pedidosPortal";
@@ -130,12 +131,14 @@ function MisPedidos({ profile }) {
     cargar();
   };
   const aceptar = (x) => (eligeRS ? setForm({ id: x.pedido.id, modo: "aceptar", rs: x.pedido.transportista_id }) : responder({ p_pedido: x.pedido.id, p_acepta: true }));
-  const enviar = () =>
-    form.modo === "rechazar"
+  const enviar = async () => {
+    if (form.modo === "unidad" && !String(form.tel || "").replace(/\D/g, "") && !(await confirmar("No cargaste el celular del chofer. Recordá compartirlo con Logística.", { aceptar: "Seguir sin celular", cancelar: "Cargar el celular" }))) return;
+    return form.modo === "rechazar"
       ? responder({ p_pedido: form.id, p_acepta: false, p_motivo: form.motivo || "" })
       : form.modo === "aceptar"
       ? responder({ p_pedido: form.id, p_acepta: true, p_transportista: form.rs || null })
       : responder({ p_pedido: form.id, p_acepta: true, p_chofer_nombre: form.nombre, p_chofer_doc: form.doc, p_chasis: form.chasis, p_acoplado: form.acoplado, p_tipo_equipo: form.tipo, p_chofer_tel: form.tel || "", ...(eligeRS ? { p_transportista: form.rs || null } : {}) });
+  };
   const selRS = (f) => eligeRS && (
     <div className="sm:col-span-2">
       <label className="campo-etiqueta">Razón social con la que hacés el viaje</label>
@@ -312,7 +315,7 @@ function MisPedidos({ profile }) {
                         <input value={f.doc} inputMode="numeric" onChange={(e) => { const doc = e.target.value.replace(/\D/g, "").slice(0, f.soloDni ? 8 : 11); setForm({ ...f, doc }); completarChofer(doc); }} placeholder={f.soloDni ? "7 u 8 dígitos" : "11 dígitos"} className={inp} />
                         <label className="mt-1 flex items-center gap-1.5 text-[12px] text-stone-600"><input type="checkbox" checked={f.soloDni} onChange={(e) => setForm({ ...f, soloDni: e.target.checked, doc: f.doc.slice(0, e.target.checked ? 8 : 11) })} /> Solo tengo el DNI</label>
                       </div>
-                      <div className="sm:col-span-2"><label className="campo-etiqueta">Celular del chofer</label><input value={f.tel || ""} type="tel" inputMode="tel" onChange={(e) => setForm({ ...f, tel: e.target.value.replace(/[^\d +()-]/g, "") })} placeholder="Con característica, ej. 3462 15 123456" className={inp} /></div>
+                      <div className="sm:col-span-2"><label className="campo-etiqueta">Celular del chofer <span className="font-normal text-stone-400">(si lo tenés)</span></label><input value={f.tel || ""} type="tel" inputMode="tel" onChange={(e) => setForm({ ...f, tel: e.target.value.replace(/[^\d +()-]/g, "") })} placeholder="Con característica, ej. 3462 15 123456" className={inp} /></div>
                       <div><label className="campo-etiqueta">Patente chasis</label><input value={f.chasis} onChange={(e) => setForm({ ...f, chasis: pat(e.target.value) })} className={`${inp} font-mono`} /></div>
                       <div><label className="campo-etiqueta">Patente acoplado</label><input value={f.acoplado} onChange={(e) => setForm({ ...f, acoplado: pat(e.target.value) })} className={`${inp} font-mono`} /></div>
                       <div className="sm:col-span-2">

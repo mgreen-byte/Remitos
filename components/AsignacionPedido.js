@@ -3,6 +3,7 @@
 // marcar "Retira el cliente" y cargar la unidad en nombre del transporte. Se usa en Pedidos de unidad y dentro de la orden.
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { confirmar } from "@/lib/confirmar";
 import BuscadorSelect from "@/components/BuscadorSelect";
 import CompartirCamion from "@/components/CompartirCamion";
 import { listasTransporte } from "@/components/TransporteOrden";
@@ -117,6 +118,7 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
   };
   const guardarUnidad = async () => {
     const u = unidad;
+    if (!String(u.tel || "").replace(/\D/g, "") && !(await confirmar("No cargaste el celular del chofer. Si lo conseguís, cargalo después con “Cambiar la unidad”.", { aceptar: "Seguir sin celular", cancelar: "Cargar el celular" }))) return;
     const args = { p_chofer_nombre: u.nombre, p_chofer_doc: u.doc, p_chasis: u.chasis, p_acoplado: u.acoplado, p_tipo_equipo: u.tipo, p_chofer_tel: u.tel || "" };
     if (interno ? await rpc("cargar_unidad_interno", { p_id: orden.id, ...args }) : await rpc("cargar_unidad_pedido", { p_orden: orden.id, ...args })) {
       setUnidad(null);
@@ -242,7 +244,7 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
                     <input value={unidad.doc} inputMode="numeric" onChange={(e) => setUnidad({ ...unidad, doc: e.target.value.replace(/\D/g, "").slice(0, unidad.soloDni ? 8 : 11) })} placeholder={unidad.soloDni ? "7 u 8 dígitos" : "11 dígitos"} className={inp} />
                     <label className="mt-1 flex items-center gap-1.5 text-[12px] text-stone-600"><input type="checkbox" checked={unidad.soloDni} onChange={(e) => setUnidad({ ...unidad, soloDni: e.target.checked, doc: unidad.doc.slice(0, e.target.checked ? 8 : 11) })} /> Solo tengo el DNI</label>
                   </div>
-                  <div className="sm:col-span-2"><label className="campo-etiqueta">Celular del chofer</label><input value={unidad.tel || ""} type="tel" inputMode="tel" onChange={(e) => setUnidad({ ...unidad, tel: e.target.value.replace(/[^\d +()-]/g, "") })} placeholder="Con característica, ej. 3462 15 123456" className={inp} /></div>
+                  <div className="sm:col-span-2"><label className="campo-etiqueta">Celular del chofer <span className="font-normal text-stone-400">(recomendado)</span></label><input value={unidad.tel || ""} type="tel" inputMode="tel" onChange={(e) => setUnidad({ ...unidad, tel: e.target.value.replace(/[^\d +()-]/g, "") })} placeholder="Con característica, ej. 3462 15 123456" className={inp} /></div>
                   <div><label className="campo-etiqueta">Patente chasis</label><input value={unidad.chasis} onChange={(e) => setUnidad({ ...unidad, chasis: pat(e.target.value) })} className={`${inp} font-mono`} /></div>
                   <div><label className="campo-etiqueta">Patente acoplado</label><input value={unidad.acoplado} onChange={(e) => setUnidad({ ...unidad, acoplado: pat(e.target.value) })} className={`${inp} font-mono`} /></div>
                   <div className="sm:col-span-2">
