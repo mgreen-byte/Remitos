@@ -2,7 +2,8 @@
 // Movimientos: todos los viajes (órdenes a clientes, traslados y pedidos internos) para seguir los despachos
 // y, más adelante, controlar la facturación de los transportes. Una fila por viaje.
 import { ListaConformesEntrega } from "@/components/ConformeEntrega";
-import { conformesEntregaDe } from "@/lib/conformes";
+import { conformesEntregaDe, docsMovimientos } from "@/lib/conformes";
+import DocsMovimiento from "@/components/DocsMovimiento";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import AuthGuard from "@/components/AuthGuard";
@@ -85,6 +86,9 @@ function Movimientos({ profile }) {
   const [msg, setMsg] = useState(null);
 
   const [confEnt, setConfEnt] = useState({}); // pedido de unidad -> remitos conformados que subió el transporte
+  const [docs, setDocs] = useState({}); // "k|id" -> documentación que adjuntó el Admin (remito conformado, CPE)
+  const docsDe = (x) => docs[`${x.k}|${x.id}`] || [];
+  const recargarDocs = () => docsMovimientos().then(setDocs).catch(() => {});
   const cargar = useCallback(async () => {
     setCargando(true);
     setError("");
@@ -93,6 +97,7 @@ function Movimientos({ profile }) {
     if (e) return setError(/movimientos/.test(e.message || "") ? "Falta correr migration_76.sql en Supabase." : friendlyError(e));
     setRows(data || []);
     if (["admin", "logistica"].includes(profile.rol)) conformesEntregaDe((data || []).map((x) => x.pedido?.id)).then(setConfEnt).catch(() => {});
+    if (["admin", "logistica"].includes(profile.rol)) docsMovimientos().then(setDocs).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f.desde, f.hasta]);
   useEffect(() => { cargar(); }, [cargar]);
@@ -122,7 +127,7 @@ function Movimientos({ profile }) {
       Remitos: remitosTxt(x), CPE: x.cpe || "", Km: x.km != null ? Number(x.km) : "",
       Salida: x.pedido?.salida_at ? new Date(x.pedido.salida_at).toLocaleString("es-AR") : "", Entrega: x.pedido?.entrega_at ? new Date(x.pedido.entrega_at).toLocaleString("es-AR") : "",
       Subsidiaria: x.subsidiaria || "", Cuenta: x.cuenta || "", Categoría: x.categoria || "", Departamento: x.departamento || "", Clase: x.clase || "",
-      "Contables a mano": x.contables_manual ? "Sí" : "", "Observaciones (control)": x.obs_mov || "", "Remito conformado (transporte)": (confEnt[x.pedido?.id] || []).length ? "Sí" : "",
+      "Contables a mano": x.contables_manual ? "Sí" : "", "Observaciones (control)": x.obs_mov || "", "Remito conformado": [(confEnt[x.pedido?.id] || []).length && "transporte", docsDe(x).some((c) => c.doc === "remito_conformado") && "admin"].filter(Boolean).join(" + ") || "", "CPE adjunta": docsDe(x).some((c) => c.doc === "cpe") ? "Sí" : "",
       Empresa: x.empresa === "ms" ? "MS Technologies" : x.empresa === "stine" ? "Stine Seed" : "",
     }));
     const ws = XLSX.utils.json_to_sheet(filas);
@@ -270,7 +275,7 @@ function Movimientos({ profile }) {
                     </> : <span className="text-[12px] text-amber-700">sin datos contables</span>}
                     {falta && (x.subsidiaria || x.cuenta) && <span className="block text-[11px] text-amber-700">faltan datos</span>}
                   </span>
-                  <span className="hidden lg:block min-w-0"><span className={`inline-block max-w-full truncate align-middle text-[11.5px] font-medium rounded px-1.5 py-0.5 ${ec}`} title={et}>{et}</span>{x.obs_mov && <span className="block text-[11px] text-sky-700 truncate" title={x.obs_mov}>📝 {x.obs_mov}</span>}{(confEnt[x.pedido?.id] || []).length > 0 && <span className="block text-[11px] text-emerald-700">📎 remito conformado</span>}</span>
+                  <span className="hidden lg:block min-w-0"><span className={`inline-block max-w-full truncate align-middle text-[11.5px] font-medium rounded px-1.5 py-0.5 ${ec}`} title={et}>{et}</span>{x.obs_mov && <span className="block text-[11px] text-sky-700 truncate" title={x.obs_mov}>📝 {x.obs_mov}</span>}{((confEnt[x.pedido?.id] || []).length > 0 || docsDe(x).some((c) => c.doc === "remito_conformado")) && <span className="block text-[11px] text-emerald-700">📎 remito conformado</span>}{docsDe(x).some((c) => c.doc === "cpe") && <span className="block text-[11px] text-emerald-700">📎 CPE</span>}</span>
                   <span className={`text-stone-400 text-[11px] transition-transform ${ab ? "rotate-90" : ""}`}>▶</span>
                 </div>
                 {ab && (
@@ -283,6 +288,7 @@ function Movimientos({ profile }) {
                       <div><span className="text-stone-500">Camión:</span> {x.cam.transporte || "—"}{x.cam.chofer ? ` · ${x.cam.chofer}` : ""}{x.cam.doc ? ` (${x.cam.doc})` : ""}{x.cam.chasis ? ` · ${x.cam.chasis}` : ""}{x.cam.acoplado ? ` / ${x.cam.acoplado}` : ""}{x.pedido?.tipo_equipo ? ` · ${x.pedido.tipo_equipo}` : ""}</div>
                       {(x.pedido?.salida_at || x.pedido?.entrega_at) && <div><span className="text-stone-500">Viaje:</span> {x.pedido?.salida_at ? `salió ${new Date(x.pedido.salida_at).toLocaleString("es-AR")}` : ""}{x.pedido?.entrega_at ? ` · entregó ${new Date(x.pedido.entrega_at).toLocaleString("es-AR")}` : ""}</div>}
                       <ListaConformesEntrega lista={confEnt[x.pedido?.id] || []} />
+                      {["admin", "logistica"].includes(profile.rol) && <DocsMovimiento x={x} lista={docsDe(x)} esAdmin={esAdmin} onCambio={recargarDocs} />}
                       <div><span className="text-stone-500">Remitos:</span> {rem.length ? rem.map((r) => `${r.numero}${r.externo ? " (externo)" : r.fecha ? ` ${fmtFecha(r.fecha)}` : ""}`).join(" · ") : "—"}</div>
                       {(x.km != null || x.cpe) && <div><span className="text-stone-500">Km / CPE:</span> {x.km != null ? `${fmtNum(x.km)} km` : "—"} · {x.cpe || "—"}</div>}
                       <div><span className="text-stone-500">Contables:</span> {[x.subsidiaria, x.cuenta, x.categoria, x.departamento, x.clase].filter(Boolean).join(" · ") || "—"}{x.k === "o" && !x.contables_manual ? <span className="text-stone-400"> (regla fija)</span> : x.contables_manual ? <span className="text-stone-400"> (cargados a mano)</span> : null}</div>
