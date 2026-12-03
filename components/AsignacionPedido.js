@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import BuscadorSelect from "@/components/BuscadorSelect";
+import CompartirCamion from "@/components/CompartirCamion";
 import { listasTransporte } from "@/components/TransporteOrden";
 import { ccAvisos } from "@/components/AvisoOrden";
 import { TIPOS_UNIDAD } from "@/lib/pedidoUnidad";
@@ -106,17 +107,17 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
     setMsg(null);
     const mismo = orden.transportista_id === p?.transportista_id;
     const doc = mismo ? orden.chofer?.dni || "" : "";
-    setUnidad({ nombre: mismo ? orden.chofer?.nombre || "" : "", doc, soloDni: /^\d{7,8}$/.test(doc), chasis: mismo ? orden.chasis || "" : "", acoplado: mismo ? orden.acoplado || "" : "", tipo: p?.tipo_equipo || orden.tipo_unidad || "" });
+    setUnidad({ nombre: mismo ? orden.chofer?.nombre || "" : "", doc, tel: mismo ? orden.chofer?.telefono || "" : "", soloDni: /^\d{7,8}$/.test(doc), chasis: mismo ? orden.chasis || "" : "", acoplado: mismo ? orden.acoplado || "" : "", tipo: p?.tipo_equipo || orden.tipo_unidad || "" });
     const l = await listasTransporte();
     setChoferes(l.choferes);
   };
   const elegirChofer = (id) => {
     const c = choferes.find((x) => x.id === id);
-    if (c) setUnidad((u) => ({ ...u, nombre: c.nombre || "", doc: c.dni || "", soloDni: /^\d{7,8}$/.test(c.dni || ""), chasis: pat(c.chasis) || u.chasis, acoplado: pat(c.acoplado) || u.acoplado }));
+    if (c) setUnidad((u) => ({ ...u, nombre: c.nombre || "", doc: c.dni || "", tel: c.telefono || "", soloDni: /^\d{7,8}$/.test(c.dni || ""), chasis: pat(c.chasis) || u.chasis, acoplado: pat(c.acoplado) || u.acoplado }));
   };
   const guardarUnidad = async () => {
     const u = unidad;
-    const args = { p_chofer_nombre: u.nombre, p_chofer_doc: u.doc, p_chasis: u.chasis, p_acoplado: u.acoplado, p_tipo_equipo: u.tipo };
+    const args = { p_chofer_nombre: u.nombre, p_chofer_doc: u.doc, p_chasis: u.chasis, p_acoplado: u.acoplado, p_tipo_equipo: u.tipo, p_chofer_tel: u.tel || "" };
     if (interno ? await rpc("cargar_unidad_interno", { p_id: orden.id, ...args }) : await rpc("cargar_unidad_pedido", { p_orden: orden.id, ...args })) {
       setUnidad(null);
       listo(interno ? "Unidad cargada: el pedido quedó Programado." : "Unidad cargada: ya quedó como camión de la orden.");
@@ -157,9 +158,17 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
                   <span className="block text-emerald-800">
                     ✓ Aceptado {fh(p.respondido_at)}
                     {tieneUnidad(p, orden)
-                      ? <> · {orden.chofer?.nombre || "—"}{orden.chofer?.dni ? ` (${fmtDocChofer(orden.chofer.dni)})` : ""} · {orden.chasis || "—"} / {orden.acoplado || "—"}{p.tipo_equipo ? ` · ${p.tipo_equipo}` : ""}{p.unidad_por_nombre ? <span className="text-stone-500"> · cargó {p.unidad_por_nombre}</span> : null}</>
+                      ? <> · {orden.chofer?.nombre || "—"}{orden.chofer?.dni ? ` (${fmtDocChofer(orden.chofer.dni)})` : ""}{orden.chofer?.telefono ? ` · cel. ${orden.chofer.telefono}` : ""} · {orden.chasis || "—"} / {orden.acoplado || "—"}{p.tipo_equipo ? ` · ${p.tipo_equipo}` : ""}{p.unidad_por_nombre ? <span className="text-stone-500"> · cargó {p.unidad_por_nombre}</span> : null}</>
                       : <span className="text-lime-800"> · la unidad (chofer y patentes) todavía no está cargada</span>}
                   </span>
+                )}
+                {["aceptado"].includes(p.estado) && tieneUnidad(p, orden) && ["admin", "logistica"].includes(profile?.rol) && (
+                  <div className="mt-1.5">
+                    <CompartirCamion
+                      empresa={plantas.find((x) => x.id === (orden.modalidad === "traslado" ? orden.planta_origen_id : lineas[0]?.planta_id))?.empresa || "stine"}
+                      datos={{ transporte: nomT(p.transportista_id), cuit: transportes.find((t) => t.id === p.transportista_id)?.cuit || "", chofer: orden.chofer?.nombre || "", doc: orden.chofer?.dni || "", telefono: orden.chofer?.telefono || "", chasis: orden.chasis || "", acoplado: orden.acoplado || "", tipo: p.tipo_equipo || orden.tipo_unidad || "" }}
+                    />
+                  </div>
                 )}
                 {p.estado === "rechazado" && <span className="block text-red-700">✕ Rechazado {fh(p.respondido_at)}: {p.motivo_rechazo}</span>}
                 {p.salida_at && <span className="block text-indigo-800">▶ En ejecución desde {fh(p.salida_at)} ({p.salida_por_nombre})</span>}
@@ -233,6 +242,7 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
                     <input value={unidad.doc} inputMode="numeric" onChange={(e) => setUnidad({ ...unidad, doc: e.target.value.replace(/\D/g, "").slice(0, unidad.soloDni ? 8 : 11) })} placeholder={unidad.soloDni ? "7 u 8 dígitos" : "11 dígitos"} className={inp} />
                     <label className="mt-1 flex items-center gap-1.5 text-[12px] text-stone-600"><input type="checkbox" checked={unidad.soloDni} onChange={(e) => setUnidad({ ...unidad, soloDni: e.target.checked, doc: unidad.doc.slice(0, e.target.checked ? 8 : 11) })} /> Solo tengo el DNI</label>
                   </div>
+                  <div className="sm:col-span-2"><label className="campo-etiqueta">Celular del chofer</label><input value={unidad.tel || ""} type="tel" inputMode="tel" onChange={(e) => setUnidad({ ...unidad, tel: e.target.value.replace(/[^\d +()-]/g, "") })} placeholder="Con característica, ej. 3462 15 123456" className={inp} /></div>
                   <div><label className="campo-etiqueta">Patente chasis</label><input value={unidad.chasis} onChange={(e) => setUnidad({ ...unidad, chasis: pat(e.target.value) })} className={`${inp} font-mono`} /></div>
                   <div><label className="campo-etiqueta">Patente acoplado</label><input value={unidad.acoplado} onChange={(e) => setUnidad({ ...unidad, acoplado: pat(e.target.value) })} className={`${inp} font-mono`} /></div>
                   <div className="sm:col-span-2">

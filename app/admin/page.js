@@ -49,7 +49,7 @@ function AdminInner({ profile }) {
 
   return (
     <NavBar profile={profile}>
-      <div className="max-w-[1600px] mx-auto px-4 md:px-6 py-6 space-y-4">
+      <div className="max-w-[1600px] mx-auto px-3 md:px-6 py-4 md:py-6 space-y-4">
         <div className="flex gap-1 flex-wrap">
           {tabs.map(([id, label]) => (
             <button

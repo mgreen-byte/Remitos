@@ -96,7 +96,7 @@ function OrdenesInner({ profile }) {
   const cargar = useCallback(async () => {
     setCargando(true);
     const [o, l, p, pl] = await Promise.all([
-      supabase.from("ordenes_carga").select("*, transportista:transportistas(nombre, cuit), chofer:choferes(nombre, dni)").order("created_at", { ascending: false }).limit(300),
+      supabase.from("ordenes_carga").select("*, transportista:transportistas(nombre, cuit), chofer:choferes(nombre, dni, telefono)").order("created_at", { ascending: false }).limit(300),
       supabase.from("v_ordenes_lineas_saldo").select("*").order("cliente").limit(5000),
       supabase.from("productos").select("*").eq("activo", true).order("nombre"),
       supabase.from("plantas").select("*").eq("activa", true).order("nombre"),
@@ -649,7 +649,7 @@ function OrdenesInner({ profile }) {
   if (sinPlanta)
     return (
       <NavBar profile={profile}>
-        <div className="max-w-3xl mx-auto p-6 text-sm text-stone-600">Tu usuario no tiene planta asignada. Pedile al administrador que te la asigne.</div>
+        <div className="max-w-3xl mx-auto px-3 py-4 sm:p-6 text-sm text-stone-600">Tu usuario no tiene planta asignada. Pedile al administrador que te la asigne.</div>
       </NavBar>
     );
 
@@ -666,7 +666,7 @@ function OrdenesInner({ profile }) {
   if (vista === "internos")
     return (
       <NavBar profile={profile}>
-        <div className="max-w-6xl mx-auto p-6 space-y-5">
+        <div className="max-w-6xl mx-auto px-3 py-4 sm:p-6 space-y-5">
           <h1 className="text-[22px] font-semibold">Pedidos internos</h1>
           {tabsVista}
           <InternosPlanta profile={profile} datos={internosPl} resaltar={piLink} />
@@ -678,7 +678,7 @@ function OrdenesInner({ profile }) {
 
   return (
     <NavBar profile={profile}>
-      <div className="max-w-6xl mx-auto p-6 space-y-5">
+      <div className="max-w-6xl mx-auto px-3 py-4 sm:p-6 space-y-5">
         <div>
           <h1 className="text-[22px] font-semibold">{vista === "traslados" ? "Órdenes de traslado" : "Órdenes de carga"}</h1>
           <p className="text-[13px] text-stone-500 mt-1 max-w-3xl">
@@ -887,7 +887,7 @@ function OrdenesInner({ profile }) {
             {!prevT.destino && <div className="rounded border border-amber-200 bg-amber-50 p-2 text-[13px] text-amber-900">No reconozco la planta de destino{prevT.destinoTexto ? ` (“${prevT.destinoTexto}”)` : ""}. Elegila; si todavía no existe, creala en Administración → Plantas.</div>}
             {prevT.sinCatalogo.length > 0 && <div className="rounded border border-red-200 bg-red-50 p-2 text-[13px] text-red-800">No están en el catálogo (ni como alias): {prevT.sinCatalogo.join(", ")}. Agregalos en Administración → Productos y volvé a subir el Excel.</div>}
             <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
+              <table className="tabla-movil w-full text-[13px]">
                 <thead>
                   <tr className="text-left text-stone-500 border-b border-stone-200">
                     <th className="p-2">#</th><th className="p-2">Producto</th><th className="p-2">Lote</th><th className="p-2 text-right">Cant.</th><th className="p-2 text-right">Kg</th><th className="p-2">En el origen</th>
@@ -974,7 +974,7 @@ function OrdenesInner({ profile }) {
             )}
 
             <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
+              <table className="tabla-movil w-full text-[13px]">
                 <thead>
                   <tr className="text-left text-stone-500 border-b border-stone-200">
                     <th className="p-2">Planta</th><th className="p-2">Cliente</th><th className="p-2">Producto</th><th className="p-2">Lote</th><th className="p-2">O/V</th><th className="p-2 text-right">Cant.</th><th className="p-2">Catálogo</th>
@@ -1175,7 +1175,7 @@ function OrdenesInner({ profile }) {
                       {o.modalidad === "traslado" ? (
                         <>
                           <div className="overflow-x-auto">
-                            <table className="w-full text-[13px]">
+                            <table className="tabla-movil w-full text-[13px]">
                               <thead>
                                 <tr className="text-left text-stone-500 border-b border-stone-200">
                                   <th className="p-2 w-24">Prioridad</th><th className="p-2">Producto</th><th className="p-2">Lote</th>

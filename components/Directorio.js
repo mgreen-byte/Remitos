@@ -235,7 +235,7 @@ export default function Directorio({ table, titulo, singular, ayuda, columns, pr
           </span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-[13.5px]">
+          <table className="tabla-movil w-full text-[13.5px]">
             <thead className="text-[12px] text-stone-500 bg-stone-50">
               <tr>
                 {columns.map((c) => (

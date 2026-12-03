@@ -1006,7 +1006,7 @@ function GenerarInner({ profile }) {
 
   return (
     <NavBar profile={profile}>
-      <div className="print-reset max-w-4xl mx-auto px-6 py-8 space-y-5">
+      <div className="print-reset max-w-4xl mx-auto px-3 py-4 sm:px-6 sm:py-8 space-y-5">
         <header className="no-print mb-2">
           <h1 className="text-[22px] font-semibold text-stone-900">Nuevo remito</h1>
           <p className="text-stone-500 text-[13.5px]">Completá los datos de arriba hacia abajo. Al final podés ver cómo queda en el formulario antes de imprimir.</p>

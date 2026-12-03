@@ -174,7 +174,7 @@ function Movimientos({ profile }) {
   const hoyS = hoy();
   return (
     <NavBar profile={profile}>
-      <div className="max-w-[1500px] mx-auto px-4 md:px-6 py-6 space-y-3">
+      <div className="max-w-[1500px] mx-auto px-3 md:px-6 py-4 md:py-6 space-y-3">
         <header>
           <h1 className="text-[22px] font-semibold text-stone-900">Movimientos</h1>
           <details className="text-stone-500 text-[13px] mt-0.5"><summary className="cursor-pointer select-none">¿Qué es?</summary>
@@ -182,7 +182,7 @@ function Movimientos({ profile }) {
           </details>
         </header>
 
-        <div className="rounded-lg border border-stone-200 bg-white p-3 flex flex-wrap items-end gap-3">
+        <div className="rounded-lg border border-stone-200 bg-white p-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end sm:gap-3 max-sm:[&_input]:w-full max-sm:[&_select]:w-full">
           <div><label className={lab}>Carga desde</label><input type="date" value={f.desde} onChange={(e) => setF({ ...f, desde: e.target.value })} className={inp} /></div>
           <div><label className={lab}>Hasta</label><input type="date" value={f.hasta} onChange={(e) => setF({ ...f, hasta: e.target.value })} className={inp} /></div>
           <div><label className={lab}>Tipo</label>
@@ -201,7 +201,7 @@ function Movimientos({ profile }) {
               <option value="">Todas</option>{subsidiarias.map((s) => <option key={s} value={s}>{s}</option>)}<option value="__sin">Sin subsidiaria</option>
             </select>
           </div>
-          <div className="flex-1 min-w-[220px]"><label className={lab}>Buscar</label><input value={f.texto} onChange={(e) => setF({ ...f, texto: e.target.value })} placeholder="Número, cliente, destino, transporte, patente, remito…" className={`${inp} w-full`} /></div>
+          <div className="col-span-2 flex-1 sm:min-w-[220px]"><label className={lab}>Buscar</label><input value={f.texto} onChange={(e) => setF({ ...f, texto: e.target.value })} placeholder="Número, cliente, destino, transporte, patente, remito…" className={`${inp} w-full`} /></div>
           <button onClick={() => setF({ ...f, faltan: !f.faltan })} className={`text-[13px] px-3 py-1.5 rounded-md border ${f.faltan ? "bg-amber-500 border-amber-500 text-white" : "bg-white border-amber-400 text-amber-800"}`}>Faltan datos contables ({conEstado.filter((x) => faltan(x) && !["cancelado", "desestimado"].includes(x.est)).length})</button>
           <button onClick={exportar} disabled={!visibles.length} className="border border-emerald-700 text-emerald-800 text-[13px] px-3 py-1.5 rounded-md disabled:opacity-40">Exportar Excel ({visibles.length})</button>
         </div>

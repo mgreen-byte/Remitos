@@ -312,7 +312,7 @@ function Inner({ profile }) {
 
   return (
     <NavBar profile={profile}>
-      <div className={`${veTodo ? "max-w-[1500px]" : "max-w-4xl"} mx-auto px-4 md:px-6 py-6 md:py-8 space-y-5`}>
+      <div className={`${veTodo ? "max-w-[1500px]" : "max-w-4xl"} mx-auto px-3 md:px-6 py-4 md:py-8 space-y-5`}>
         <header className="flex items-start justify-between gap-3 flex-wrap">
           <div>
             <h1 className="text-[22px] font-semibold text-stone-900">Talonarios</h1>
@@ -482,7 +482,7 @@ function TablaTalonarios({ grupos, exp, setExp, detalle }) {
   const th = "px-3 py-2 text-left text-[11.5px] font-semibold uppercase tracking-wide text-stone-500";
   return (
     <div className="panel overflow-x-auto p-0">
-      <table className="w-full text-[13px] min-w-[980px]">
+      <table className="tabla-movil w-full text-[13px] min-w-[980px]">
         <thead className="bg-stone-50 border-b border-stone-200">
           <tr>
             <th className={th}>PV</th>

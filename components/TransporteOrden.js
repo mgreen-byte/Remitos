@@ -12,7 +12,7 @@ export const listasTransporte = () => {
   if (!cache)
     cache = Promise.all([
       supabase.from("transportistas").select("id, nombre, cuit, domicilio").order("nombre"),
-      supabase.from("choferes").select("id, nombre, dni, chasis, acoplado").order("nombre"),
+      supabase.from("choferes").select("id, nombre, dni, chasis, acoplado, telefono").order("nombre"),
     ]).then(([t, c]) => ({ transportistas: t.data || [], choferes: c.data || [] }));
   return cache;
 };

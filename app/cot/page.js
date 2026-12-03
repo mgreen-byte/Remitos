@@ -281,13 +281,13 @@ function CotInner({ profile }) {
   if (sinPlanta)
     return (
       <NavBar profile={profile}>
-        <div className="max-w-3xl mx-auto p-6 text-sm text-stone-600">Tu usuario no tiene planta asignada. Pedile al administrador que te la asigne.</div>
+        <div className="max-w-3xl mx-auto px-3 py-4 sm:p-6 text-sm text-stone-600">Tu usuario no tiene planta asignada. Pedile al administrador que te la asigne.</div>
       </NavBar>
     );
 
   return (
     <NavBar profile={profile}>
-      <div className="max-w-6xl mx-auto p-6 space-y-5">
+      <div className="max-w-6xl mx-auto px-3 py-4 sm:p-6 space-y-5">
         <div className="no-print">
           <h1 className="text-[22px] font-semibold">COT</h1>
           <p className="text-[13px] text-stone-500 mt-1">
@@ -337,7 +337,7 @@ function CotInner({ profile }) {
                     {g.rows.length} {g.rows.length === 1 ? "remito" : "remitos"} · {unid(bbG, bolsasG)} · {fmtNum(kgG)} kg
                   </span>
                 </div>
-                <table className="w-full text-[13px]">
+                <table className="tabla-movil w-full text-[13px]">
                   <tbody>
                     {g.rows.map((r) => {
                       const c = calc(r);
@@ -351,18 +351,18 @@ function CotInner({ profile }) {
                           <td className="px-2 py-1.5 font-mono whitespace-nowrap">
                             {r.punto_venta}-{r.numero}
                           </td>
-                          <td className="px-2 py-1.5 whitespace-nowrap">
+                          <td data-label="Fecha" className="px-2 py-1.5 whitespace-nowrap">
                             {fmtFecha(r.fecha)}
                             {cotAtrasado(r.created_at) && <span className="ml-1.5 text-[11px] bg-red-100 text-red-700 rounded px-1.5 py-0.5">+1 día</span>}
                           </td>
-                          <td className="px-2 py-1.5">
+                          <td data-label="Destino" className="td-ancho px-2 py-1.5">
                             {r.tipo === "traslado" ? <span className="text-[11px] font-medium text-sky-700 bg-sky-50 rounded px-1.5 py-0.5 mr-1.5">TRASLADO</span> : null}
                             {r.cliente_nombre}
                             <span className={esBA(r.cliente_provincia) ? "text-amber-700" : "text-stone-400"}> · {r.cliente_provincia || "—"}</span>
                           </td>
-                          <td className="px-2 py-1.5 text-right whitespace-nowrap">{unid(c.bb, c.bolsas)}</td>
-                          <td className="px-2 py-1.5 text-right whitespace-nowrap">{fmtNum(c.kg)} kg</td>
-                          <td className="px-4 py-1.5 text-right whitespace-nowrap">{fmtMonto(c.monto)}</td>
+                          <td data-label="Carga" className="px-2 py-1.5 text-right whitespace-nowrap">{unid(c.bb, c.bolsas)}</td>
+                          <td data-label="Kg" className="px-2 py-1.5 text-right whitespace-nowrap">{fmtNum(c.kg)} kg</td>
+                          <td data-label="Monto" className="px-4 py-1.5 text-right whitespace-nowrap">{fmtMonto(c.monto)}</td>
                         </tr>
                       );
                     })}
@@ -390,7 +390,7 @@ function CotInner({ profile }) {
             {mezcla && <div className="no-print text-[13px] text-red-700 bg-red-50 border border-red-200 rounded px-3 py-2">Elegiste remitos de plantas distintas. Un COT solo puede juntar remitos de una misma planta: destildá los que no corresponden.</div>}
 
             <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
+              <table className="tabla-movil w-full text-[13px]">
                 <thead className="text-[12px] text-stone-500 bg-stone-50">
                   <tr>
                     <th className={th}>Remito</th>
@@ -513,7 +513,7 @@ function CotInner({ profile }) {
         <section className="space-y-3 no-print">
           <h2 className="paso-titulo">COT cargados</h2>
           <div className="panel overflow-x-auto">
-            <table className="w-full text-[13px]">
+            <table className="tabla-movil w-full text-[13px]">
               <thead className="text-[12px] text-stone-500 bg-stone-50">
                 <tr>
                   <th className={`${th} pl-4`}>COT</th>

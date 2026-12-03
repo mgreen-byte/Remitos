@@ -95,7 +95,7 @@ function CalidadInner({ profile }) {
 
   return (
     <NavBar profile={profile}>
-      <div className="max-w-6xl mx-auto p-4 md:p-6 space-y-4 min-w-0">
+      <div className="max-w-6xl mx-auto px-3 py-4 md:p-6 space-y-4 min-w-0">
         <div>
           <h1 className="text-xl font-semibold text-stone-900">Calidad</h1>
           <p className="text-[13px] text-stone-500">Estado de calidad de cada lote. Vale para el lote en todas las plantas y no mueve stock. Solo los lotes aprobados se pueden remitir a clientes.</p>
@@ -143,7 +143,7 @@ function CalidadInner({ profile }) {
         {msg.texto && <div className={`text-sm rounded p-2 border ${msg.tipo === "ok" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-300 text-red-700"}`}>{msg.texto}</div>}
 
         <div className="panel overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="tabla-movil w-full text-sm">
             <thead className="text-xs text-stone-500 bg-stone-50">
               <tr>
                 <th className="p-2 pl-4 w-8">{!soloLectura && <input type="checkbox" title="Tildar todos los que se ven" checked={todos} onChange={(e) => setSel(e.target.checked ? { ...sel, ...Object.fromEntries(visibles.map((f) => [f.k, true])) } : {})} />}</th>

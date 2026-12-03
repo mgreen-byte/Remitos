@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { PEDIDOS_DESDE } from "@/lib/pedidosPortal";
 import { ultimoCambioInterno } from "@/lib/pedidosInternos";
 import { RUBROS, useRubro } from "@/lib/rubro";
+import { observarTablas } from "@/lib/tablaMovil";
 
 const ICONOS = {
   inicio: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10",
@@ -73,6 +74,7 @@ export default function NavBar({ profile, children }) {
     </label>
   );
   useEffect(() => { setMenu(false); }, [pathname]);
+  useEffect(() => observarTablas(), []);
   // Menú lateral plegable (escritorio): se recuerda en este navegador.
   const [plegado, setPlegado] = useState(false);
   useEffect(() => { try { setPlegado(localStorage.getItem("menuPlegado") === "1"); } catch {} }, []);

@@ -113,7 +113,13 @@ function MisPedidos({ profile }) {
   }, [ordenada, agruparPor, orden]);
   const cambiarOrden = (v) => { setOrden(v); try { localStorage.setItem("misPedidosOrden2", v); } catch {} };
 
-  const abrirUnidad = (x) => setForm({ id: x.pedido.id, modo: "unidad", nombre: x.orden.chofer?.nombre || "", doc: x.orden.chofer?.dni || "", soloDni: /^\d{7,8}$/.test(x.orden.chofer?.dni || ""), chasis: x.orden.chasis || "", acoplado: x.orden.acoplado || "", tipo: x.pedido.tipo_equipo || x.orden.tipo_unidad || "", rs: x.pedido.transportista_id });
+  const abrirUnidad = (x) => setForm({ id: x.pedido.id, modo: "unidad", nombre: x.orden.chofer?.nombre || "", doc: x.orden.chofer?.dni || "", tel: x.orden.chofer?.telefono || "", soloDni: /^\d{7,8}$/.test(x.orden.chofer?.dni || ""), chasis: x.orden.chasis || "", acoplado: x.orden.acoplado || "", tipo: x.pedido.tipo_equipo || x.orden.tipo_unidad || "", rs: x.pedido.transportista_id });
+  // Si el chofer ya está cargado (por CUIL/DNI), completa nombre y celular
+  const completarChofer = async (doc) => {
+    if (!/^(\d{11}|\d{7,8})$/.test(doc)) return;
+    const { data } = await supabase.from("choferes").select("nombre, telefono").eq("dni", doc).maybeSingle();
+    if (data) setForm((f0) => (f0 && f0.doc === doc ? { ...f0, nombre: f0.nombre || data.nombre || "", tel: f0.tel || data.telefono || "" } : f0));
+  };
   const responder = async (args) => {
     setError("");
     setGuardando(true);
@@ -129,7 +135,7 @@ function MisPedidos({ profile }) {
       ? responder({ p_pedido: form.id, p_acepta: false, p_motivo: form.motivo || "" })
       : form.modo === "aceptar"
       ? responder({ p_pedido: form.id, p_acepta: true, p_transportista: form.rs || null })
-      : responder({ p_pedido: form.id, p_acepta: true, p_chofer_nombre: form.nombre, p_chofer_doc: form.doc, p_chasis: form.chasis, p_acoplado: form.acoplado, p_tipo_equipo: form.tipo, ...(eligeRS ? { p_transportista: form.rs || null } : {}) });
+      : responder({ p_pedido: form.id, p_acepta: true, p_chofer_nombre: form.nombre, p_chofer_doc: form.doc, p_chasis: form.chasis, p_acoplado: form.acoplado, p_tipo_equipo: form.tipo, p_chofer_tel: form.tel || "", ...(eligeRS ? { p_transportista: form.rs || null } : {}) });
   const selRS = (f) => eligeRS && (
     <div className="sm:col-span-2">
       <label className="campo-etiqueta">Razón social con la que hacés el viaje</label>
@@ -255,7 +261,7 @@ function MisPedidos({ profile }) {
                 )}
                 {o.observaciones_deposito && <div className="text-[13px] bg-sky-50 border border-sky-200 rounded px-2 py-1">{o.observaciones_deposito}</div>}
                 {["aceptado", "en_viaje", "finalizado"].includes(e) && (
-                  <div className="text-[13px] text-emerald-800">✓ Unidad: {o.chofer?.nombre || "—"}{o.chofer?.dni ? ` (${fmtDocChofer(o.chofer.dni)})` : ""} · {o.chasis || "—"} / {o.acoplado || "—"}{p.tipo_equipo ? ` · ${p.tipo_equipo}` : ""}</div>
+                  <div className="text-[13px] text-emerald-800">✓ Unidad: {o.chofer?.nombre || "—"}{o.chofer?.dni ? ` (${fmtDocChofer(o.chofer.dni)})` : ""}{o.chofer?.telefono ? ` · cel. ${o.chofer.telefono}` : ""} · {o.chasis || "—"} / {o.acoplado || "—"}{p.tipo_equipo ? ` · ${p.tipo_equipo}` : ""}</div>
                 )}
                 {e === "falta" && <div className="text-[13px] text-lime-800">Aceptado. Cuando tengas la unidad, cargá el chofer y las patentes.</div>}
                 {p.estado === "rechazado" && <div className="text-[13px] text-red-700">Rechazado: {p.motivo_rechazo}</div>}
@@ -303,9 +309,10 @@ function MisPedidos({ profile }) {
                       <div><label className="campo-etiqueta">Chofer (nombre y apellido)</label><input value={f.nombre} onChange={(e) => setForm({ ...f, nombre: e.target.value.toUpperCase() })} className={inp} /></div>
                       <div>
                         <label className="campo-etiqueta">{f.soloDni ? "DNI del chofer" : "CUIL del chofer"}</label>
-                        <input value={f.doc} inputMode="numeric" onChange={(e) => setForm({ ...f, doc: e.target.value.replace(/\D/g, "").slice(0, f.soloDni ? 8 : 11) })} placeholder={f.soloDni ? "7 u 8 dígitos" : "11 dígitos"} className={inp} />
+                        <input value={f.doc} inputMode="numeric" onChange={(e) => { const doc = e.target.value.replace(/\D/g, "").slice(0, f.soloDni ? 8 : 11); setForm({ ...f, doc }); completarChofer(doc); }} placeholder={f.soloDni ? "7 u 8 dígitos" : "11 dígitos"} className={inp} />
                         <label className="mt-1 flex items-center gap-1.5 text-[12px] text-stone-600"><input type="checkbox" checked={f.soloDni} onChange={(e) => setForm({ ...f, soloDni: e.target.checked, doc: f.doc.slice(0, e.target.checked ? 8 : 11) })} /> Solo tengo el DNI</label>
                       </div>
+                      <div className="sm:col-span-2"><label className="campo-etiqueta">Celular del chofer</label><input value={f.tel || ""} type="tel" inputMode="tel" onChange={(e) => setForm({ ...f, tel: e.target.value.replace(/[^\d +()-]/g, "") })} placeholder="Con característica, ej. 3462 15 123456" className={inp} /></div>
                       <div><label className="campo-etiqueta">Patente chasis</label><input value={f.chasis} onChange={(e) => setForm({ ...f, chasis: pat(e.target.value) })} className={`${inp} font-mono`} /></div>
                       <div><label className="campo-etiqueta">Patente acoplado</label><input value={f.acoplado} onChange={(e) => setForm({ ...f, acoplado: pat(e.target.value) })} className={`${inp} font-mono`} /></div>
                       <div className="sm:col-span-2">

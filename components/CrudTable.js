@@ -205,7 +205,7 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
         </div>
       )}
       <div className="panel overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="tabla-movil w-full text-sm">
           <thead className="text-xs text-stone-500 bg-stone-50">
             <tr>
               {multiDelete && canDelete && (

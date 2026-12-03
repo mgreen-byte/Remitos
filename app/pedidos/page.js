@@ -66,7 +66,7 @@ function Pedidos({ profile }) {
 
   const cargar = useCallback(async () => {
     const [o, p, t, pl, pr, pi] = await Promise.all([
-      supabase.from("ordenes_carga").select("*, transportista:transportistas(nombre, cuit), chofer:choferes(nombre, dni)").eq("estado", "activa").gte("created_at", PEDIDOS_DESDE).order("fecha_carga", { ascending: true, nullsFirst: false }).limit(1000),
+      supabase.from("ordenes_carga").select("*, transportista:transportistas(nombre, cuit), chofer:choferes(nombre, dni, telefono)").eq("estado", "activa").gte("created_at", PEDIDOS_DESDE).order("fecha_carga", { ascending: true, nullsFirst: false }).limit(1000),
       supabase.from("pedidos_unidad").select("*").limit(5000),
       supabase.from("transportistas").select("id, nombre, cuit, portal, correos_aviso").order("nombre"),
       supabase.from("plantas").select("*").order("nombre"),
@@ -530,7 +530,7 @@ function Pedidos({ profile }) {
 
   return (
     <NavBar profile={profile}>
-      <div className="max-w-7xl mx-auto px-4 md:px-6 py-6 md:py-8 space-y-3">
+      <div className="max-w-7xl mx-auto px-3 md:px-6 py-4 md:py-8 space-y-3">
         <header className="relative">
           <a href="/pedido-interno" className="float-right ml-3 px-3 py-2 rounded-md bg-emerald-700 text-white text-[13px] font-medium">+ Pedido interno</a>
           <h1 className="text-[22px] font-semibold text-stone-900">Pedidos de unidad</h1>
@@ -552,14 +552,14 @@ function Pedidos({ profile }) {
         </div>
         <div className="flex flex-wrap gap-2 items-center">
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar orden, cliente, destino, transporte…" className="border border-stone-300 rounded-md px-3 py-2 text-sm w-full sm:w-80" />
-          <select value={fTransp} onChange={(e) => cambiarTransp(e.target.value)} className={`border rounded-md px-2 py-2 text-[13px] max-w-[320px] ${fTransp ? "border-emerald-600 bg-emerald-50 text-emerald-900 font-medium" : "border-stone-300 bg-white text-stone-800"}`}>
+          <select value={fTransp} onChange={(e) => cambiarTransp(e.target.value)} className={`border rounded-md px-2 py-2 text-[13px] w-full sm:w-auto sm:max-w-[320px] ${fTransp ? "border-emerald-600 bg-emerald-50 text-emerald-900 font-medium" : "border-stone-300 bg-white text-stone-800"}`}>
             <option value="">Todos los transportes</option>
             {fTransp && !opcionesTransp.some((t) => t.id === fTransp) && <option value={fTransp}>{fTransp === "__sin" ? "Sin transporte" : nomT(fTransp) || "(transporte)"} · 0</option>}
             {opcionesTransp.map((t) => <option key={t.id} value={t.id}>{t.nombre} · {t.pend} pendiente{t.pend === 1 ? "" : "s"}{t.total > t.pend ? ` (${t.total} en total)` : ""}</option>)}
           </select>
           {fTransp && <button onClick={() => cambiarTransp("")} className="text-[12.5px] text-stone-500 underline">Quitar filtro</button>}
-          <label className="text-[13px] text-stone-500 flex items-center gap-1.5 sm:ml-auto">Ordenar por
-            <select value={orden} onChange={(e) => cambiarOrden(e.target.value)} className="border border-stone-300 rounded-md px-2 py-1.5 text-[13px] bg-white text-stone-800">
+          <label className="text-[13px] text-stone-500 flex items-center gap-1.5 sm:ml-auto w-full sm:w-auto min-w-0">Ordenar por
+            <select value={orden} onChange={(e) => cambiarOrden(e.target.value)} className="border border-stone-300 rounded-md px-2 py-1.5 text-[13px] bg-white text-stone-800 min-w-0 flex-1 sm:flex-none">
               {Object.entries(ORDENES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
             </select>
           </label>

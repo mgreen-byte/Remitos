@@ -319,7 +319,7 @@ function StockInner({ profile }) {
 
   return (
     <NavBar profile={profile}>
-      <div className="max-w-[1400px] mx-auto p-6 space-y-5">
+      <div className="max-w-[1400px] mx-auto px-3 py-4 sm:p-6 space-y-5">
         <div className="flex items-center gap-3 flex-wrap">
           <h1 className="text-lg font-semibold">Stock por lote</h1>
           {!esAdmin && <span className="text-sm text-stone-500">{profile.planta?.nombre}</span>}
