@@ -166,6 +166,18 @@ function Pedidos({ profile }) {
   const [cuentaLote, setCuentaLote] = useState("");
   useEffect(() => { supabase.from("listas_contables").select("id, nombre").eq("lista", "cuenta").eq("activo", true).order("nombre").then(({ data }) => setCuentas(data || [])); }, []);
   const [cuentaDe, setCuentaDe] = useState({}); // id interno -> cuenta elegida en la tarjeta
+  // Categoría: como la Cuenta, la completa Logística (obligatoria para confirmar)
+  const [categorias, setCategorias] = useState([]);
+  const [categoriaLote, setCategoriaLote] = useState("");
+  const [categoriaDe, setCategoriaDe] = useState({});
+  useEffect(() => { supabase.from("listas_contables").select("id, nombre").eq("lista", "categoria").eq("activo", true).order("nombre").then(({ data }) => setCategorias(data || [])); }, []);
+  const fijarCategoria = async (pi, cat) => {
+    setCategoriaDe((x) => ({ ...x, [pi.id]: cat }));
+    if (pi.estado === "pendiente") return; // se guarda al confirmar
+    const { error } = await supabase.rpc("fijar_categoria_interno", { p_id: pi.id, p_categoria: cat || null });
+    if (error) return setMsg({ tipo: "error", texto: /fijar_categoria_interno/.test(error.message || "") ? "Falta correr migration_87.sql en Supabase." : friendlyError(error) });
+    cargar();
+  };
   const fijarCuenta = async (pi, cuenta) => {
     setCuentaDe((x) => ({ ...x, [pi.id]: cuenta }));
     if (pi.estado === "pendiente") return; // se guarda al confirmar
@@ -173,7 +185,7 @@ function Pedidos({ profile }) {
     if (error) return setMsg({ tipo: "error", texto: friendlyError(error) });
     cargar();
   };
-  const confirmarSel = async (ids, cuenta) => {
+  const confirmarSel = async (ids, cuenta, categoria) => {
     // Cuenta elegida en cada tarjeta (si cambió) y, para los que no tienen, la del lote
     for (const id of ids) {
       const pi = internos.find((y) => y.id === id);
@@ -182,15 +194,20 @@ function Pedidos({ profile }) {
         const { error } = await supabase.rpc("fijar_cuenta_interno", { p_id: id, p_cuenta: c });
         if (error) return setMsg({ tipo: "error", texto: friendlyError(error) });
       }
+      const k = categoriaDe[id];
+      if (pi && k && k !== pi.categoria_id) {
+        const { error } = await supabase.rpc("fijar_categoria_interno", { p_id: id, p_categoria: k });
+        if (error) return setMsg({ tipo: "error", texto: /fijar_categoria_interno/.test(error.message || "") ? "Falta correr migration_87.sql en Supabase." : friendlyError(error) });
+      }
     }
-    const { data, error } = await supabase.rpc("confirmar_pedidos_internos", { p_ids: ids, p_cuenta: cuenta || null });
+    const { data, error } = await supabase.rpc("confirmar_pedidos_internos", { p_ids: ids, p_cuenta: cuenta || null, p_categoria: categoria || null });
     if (error) return setMsg({ tipo: "error", texto: friendlyError(error) });
     setMsg({ tipo: "ok", texto: `${data} pedido(s) confirmados: ya se pueden asignar (pestaña Sin asignar).` });
     setSel(new Set());
     cargar();
   };
   const desestimarSel = async () => {
-    if (tab === "por_confirmar") return confirmarSel(visibles.filter((x) => x.k === "i" && sel.has(x.id)).map((x) => x.id), cuentaLote);
+    if (tab === "por_confirmar") return confirmarSel(visibles.filter((x) => x.k === "i" && sel.has(x.id)).map((x) => x.id), cuentaLote, categoriaLote);
     const ids = visibles.filter((x) => x.k === "o" && sel.has(x.id)).map((x) => x.id);
     if (!ids.length) return setMsg({ tipo: "error", texto: "Desestimar es solo para órdenes de carga. Un pedido interno se cancela." });
     const volver = tab === "desestimado";
@@ -271,6 +288,7 @@ function Pedidos({ profile }) {
     const e = estadoInterno(pi);
     const contables = [pi.departamento, pi.clase, pi.categoria, pi.subsidiaria].filter(Boolean);
     const cuentaSel = cuentaDe[pi.id] ?? pi.cuenta_id ?? "";
+    const categoriaSel = categoriaDe[pi.id] ?? pi.categoria_id ?? "";
     const fhs = (t) => (t ? new Date(t).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
     return (
       <div className="space-y-2">
@@ -311,6 +329,13 @@ function Pedidos({ profile }) {
             <label className={`flex items-center gap-1 text-[12.5px] ${!cuentaSel ? "text-amber-800" : "text-stone-600"}`}>Cuenta:
               <select value={cuentaSel} onChange={(ev) => fijarCuenta(pi, ev.target.value)} className={`border rounded-md px-1.5 py-1 text-[12.5px] bg-white ${!cuentaSel ? "border-amber-400" : "border-stone-300"}`}>
                 <option value="">{e === "pendiente" ? "elegir para confirmar…" : "—"}</option>{cuentas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+              </select>
+            </label>
+          )}
+          {e !== "cancelado" && (
+            <label className={`flex items-center gap-1 text-[12.5px] ${!categoriaSel ? "text-amber-800" : "text-stone-600"}`}>Categoría:
+              <select value={categoriaSel} onChange={(ev) => fijarCategoria(pi, ev.target.value)} className={`border rounded-md px-1.5 py-1 text-[12.5px] bg-white ${!categoriaSel ? "border-amber-400" : "border-stone-300"}`}>
+                <option value="">{e === "pendiente" ? "elegir para confirmar…" : "—"}</option>{categorias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
               </select>
             </label>
           )}
@@ -546,6 +571,13 @@ function Pedidos({ profile }) {
               <label className="flex items-center gap-1.5">Cuenta para los que no tienen:
                 <select value={cuentaLote} onChange={(e) => setCuentaLote(e.target.value)} className="border border-stone-300 rounded-md px-2 py-1 text-[13px] bg-white">
                   <option value="">—</option>{cuentas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                </select>
+              </label>
+            )}
+            {tab === "por_confirmar" && (
+              <label className="flex items-center gap-1.5">Categoría para los que no tienen:
+                <select value={categoriaLote} onChange={(e) => setCategoriaLote(e.target.value)} className="border border-stone-300 rounded-md px-2 py-1 text-[13px] bg-white">
+                  <option value="">—</option>{categorias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                 </select>
               </label>
             )}

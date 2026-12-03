@@ -1165,7 +1165,7 @@ function OrdenesInner({ profile }) {
                       {poderAdmin && o.estado === "activa" && new Date(o.created_at) >= new Date(PEDIDOS_DESDE) && (
                         <AsignacionPedido orden={o} lineas={ls} plantas={plantas} profile={profile} onCambio={cargar} conTitulo />
                       )}
-                      {o.estado !== "anulada" && <TransporteOrden orden={o} puede={["admin", "logistica", "operador"].includes(profile.rol)} onCambio={cargar} />}
+                      {o.estado !== "anulada" && <TransporteOrden orden={o} puede={["admin", "logistica", "operador"].includes(profile.rol)} puedeHora={["admin", "logistica"].includes(profile.rol)} onCambio={cargar} />}
                       {o.estado !== "anulada" && <ConformesOrden ordenId={o.id} lineaIds={ls.map((l) => l.id)} plantas={plantas} profile={profile} onCambio={cargarFaltaConf} />}
                       {o.estado === "anulada" && (
                         <div className="text-[12.5px] text-red-700 bg-red-50 border border-red-200 rounded p-2">Anulada por {o.anulada_por_nombre} el {new Date(o.anulada_at).toLocaleString("es-AR")}. Motivo: {o.motivo_anulacion}</div>

@@ -7,7 +7,7 @@ import NavBar from "@/components/NavBar";
 import BuscadorSelect from "@/components/BuscadorSelect";
 import { supabase } from "@/lib/supabaseClient";
 import { friendlyError, hoyISO, PROVINCIAS } from "@/lib/util";
-import { TIPOS_LUGAR, LISTAS_CONTABLES, tipoLugarLabel } from "@/lib/pedidosInternos";
+import { TIPOS_LUGAR, tipoLugarLabel } from "@/lib/pedidosInternos";
 import { TIPOS_UNIDAD } from "@/lib/pedidoUnidad";
 import { urlMaps } from "@/lib/rutas";
 
@@ -17,7 +17,7 @@ export default function PedidoInternoPage() {
 
 const inp = "w-full border border-stone-300 rounded-md px-3 py-2 text-[15px] sm:text-sm bg-white";
 const lab = "block text-[12px] font-medium text-stone-600 mb-1";
-const vacioPunto = { ref: "", contacto: "", telefono: "", tipo: "descarga", bolsas: "", kilos: "" };
+const vacioPunto = { ref: "", contacto: "", telefono: "", tipo: "descarga", bolsas: "", kilos: "", detalle: "" };
 // Números escritos en formato argentino (1.500,5) → texto que entiende la base (1500.5)
 const numAR = (x) => { const t = String(x ?? "").trim(); if (!t) return ""; const v = Number(t.replace(/\./g, "").replace(",", ".")); return Number.isFinite(v) ? String(v) : ""; };
 const fmtAR = (v) => (v === null || v === undefined || v === "" ? "" : String(v).replace(".", ","));
@@ -32,19 +32,10 @@ function Formulario({ profile }) {
   const [areas, setAreas] = useState([]);
   const [tipos, setTipos] = useState([]);
   const [listas, setListas] = useState([]);
-  const [f, setF] = useState({ fecha_carga: "", hora: "", area_id: "", camiones: 1, tipo_carga_id: "", kg: "", bolsas: "", pallets: "", comentarios: "", departamento_id: "", clase_id: "", subsidiaria_id: "", cuenta_id: "", categoria_id: "", tipo_unidad: "", traspaso: false });
+  const [f, setF] = useState({ fecha_carga: "", hora: "", area_id: "", camiones: 1, tipo_carga_id: "", kg: "", bolsas: "", pallets: "", comentarios: "", departamentos: [{ id: "", pct: "" }], clases: [{ id: "", pct: "" }], subsidiaria_id: "", cuenta_id: "", categoria_id: "", tipo_unidad: "", traspaso: false });
   const [carga, setCarga] = useState(vacioPunto);
   const [descarga, setDescarga] = useState(vacioPunto);
   const [paradas, setParadas] = useState([]);
-  // Cambiar la ubicación de Maps de un lugar desde el formulario (queda guardada para los próximos pedidos)
-  const [ubic, setUbic] = useState(null); // { key, ref, gps, guardando, error }
-  const guardarUbic = async () => {
-    setUbic((u) => ({ ...u, guardando: true, error: "" }));
-    const { error: e } = await supabase.rpc("actualizar_ubicacion_lugar", { p_lugar: ubic.ref.slice(2), p_gps: ubic.gps });
-    if (e) return setUbic((u) => ({ ...u, guardando: false, error: /actualizar_ubicacion_lugar/.test(e.message || "") && /function|schema/i.test(e.message || "") ? "Falta correr migration_84.sql en Supabase." : friendlyError(e) }));
-    await cargarLugares();
-    setUbic(null);
-  };
   const [avisoEntregado, setAvisoEntregado] = useState(false);
   const [nuevoLugar, setNuevoLugar] = useState(null); // { para: "carga"|"descarga"|índice de parada, ...datos }
   const [error, setError] = useState("");
@@ -71,10 +62,12 @@ function Formulario({ profile }) {
       if (x.editable && x.pedido?.entrega_at) setAvisoEntregado(true);
       setNumero(x.numero);
       setF({ fecha_carga: x.fecha_carga || "", hora: x.hora || "", area_id: x.area_id || "", camiones: 1, tipo_carga_id: x.tipo_carga_id || "", kg: fmtAR(x.kg), bolsas: x.bolsas ?? "", pallets: x.pallets ?? "", tipo_unidad: x.tipo_unidad || "", traspaso: !!x.traspaso, comentarios: x.comentarios || "",
-        departamento_id: x.departamento_id || "", clase_id: x.clase_id || "", subsidiaria_id: x.subsidiaria_id || "", cuenta_id: x.cuenta_id || "", categoria_id: x.categoria_id || "" });
-      setCarga({ ref: refDe(x.carga_planta_id, x.carga_lugar_id), contacto: x.carga_contacto || "", telefono: x.carga_telefono || "" });
-      setDescarga({ ref: refDe(x.descarga_planta_id, x.descarga_lugar_id), contacto: x.descarga_contacto || "", telefono: x.descarga_telefono || "" });
-      setParadas((x.paradas_ids || []).map((p) => ({ ref: refDe(p.planta_id, p.lugar_id), contacto: p.contacto || "", telefono: p.telefono || "", tipo: p.tipo || "descarga", bolsas: p.bolsas ?? "", kilos: fmtAR(p.kilos) })));
+        departamentos: (x.departamentos || []).length ? x.departamentos.map((d) => ({ id: d.id, pct: fmtAR(d.pct) })) : [{ id: x.departamento_id || "", pct: "" }],
+        clases: (x.clases || []).length ? x.clases.map((d) => ({ id: d.id, pct: fmtAR(d.pct) })) : [{ id: x.clase_id || "", pct: "" }],
+        subsidiaria_id: x.subsidiaria_id || "", cuenta_id: x.cuenta_id || "", categoria_id: x.categoria_id || "" });
+      setCarga({ ...vacioPunto, ref: refDe(x.carga_planta_id, x.carga_lugar_id), contacto: x.carga_contacto || "", telefono: x.carga_telefono || "" });
+      setDescarga({ ...vacioPunto, ref: refDe(x.descarga_planta_id, x.descarga_lugar_id), contacto: x.descarga_contacto || "", telefono: x.descarga_telefono || "", detalle: x.descarga?.detalle || "" });
+      setParadas((x.paradas_ids || []).map((p) => ({ ...vacioPunto, ref: refDe(p.planta_id, p.lugar_id), contacto: p.contacto || "", telefono: p.telefono || "", tipo: p.tipo || "descarga", bolsas: p.bolsas ?? "", kilos: fmtAR(p.kilos), detalle: p.detalle || "" })));
     });
   }, [editId, profile.rol]);
 
@@ -102,19 +95,42 @@ function Formulario({ profile }) {
     setNuevoLugar(null);
   };
 
+  // Departamento / Clase: uno solo (100 %) o repartido; los % tienen que sumar 100
+  const repartoOk = (arr, nombre) => {
+    const xs = arr.filter((x) => x.id);
+    if (!xs.length) return `Elegí ${nombre}.`;
+    if (new Set(xs.map((x) => x.id)).size !== xs.length) return `${nombre}: hay uno repetido.`;
+    if (xs.length === 1) return null;
+    const tot = xs.reduce((a, x) => a + (Number(numAR(x.pct)) || 0), 0);
+    return Math.abs(tot - 100) > 0.01 ? `${nombre}: los porcentajes suman ${String(Math.round(tot * 100) / 100).replace(".", ",")} % y tienen que sumar 100 %.` : null;
+  };
+  const repartoEnviar = (arr) => arr.filter((x) => x.id).map((x, _i, xs) => ({ id: x.id, pct: xs.length === 1 ? "100" : numAR(x.pct) }));
+
   const guardar = async () => {
     setError("");
+    const eR = repartoOk(f.departamentos, "Departamento") || repartoOk(f.clases, "Clase");
+    if (eR) return setError(eR);
+    // Ubicaciones cambiadas en los lugares: se guardan primero (quedan para los próximos pedidos)
+    for (const pt of [carga, ...paradas, descarga]) {
+      if (!String(pt.ref).startsWith("l:") || pt.gpsEdit === undefined) continue;
+      const d0 = datoDe(pt.ref);
+      if (String(pt.gpsEdit).trim() === String(d0?.gps || "").trim() || !String(pt.gpsEdit).trim()) continue;
+      const { error: eU } = await supabase.rpc("actualizar_ubicacion_lugar", { p_lugar: pt.ref.slice(2), p_gps: pt.gpsEdit.trim() });
+      if (eU) return setError(`Ubicación de ${lugares.find((l) => l.id === pt.ref.slice(2))?.nombre || "un lugar"}: ${friendlyError(eU)}`);
+    }
     const c = aIds(carga), d = aIds(descarga);
     const p = {
       ...f, camiones: Number(f.camiones || 1), kg: numAR(f.kg),
       carga_planta_id: c.planta_id, carga_lugar_id: c.lugar_id, carga_contacto: carga.contacto, carga_telefono: carga.telefono,
-      descarga_planta_id: d.planta_id, descarga_lugar_id: d.lugar_id, descarga_contacto: descarga.contacto, descarga_telefono: descarga.telefono,
-      paradas: paradas.filter((x) => x.ref).map((x) => ({ ...aIds(x), contacto: x.contacto, telefono: x.telefono, tipo: x.tipo, bolsas: x.bolsas, kilos: x.kilos })),
+      descarga_planta_id: d.planta_id, descarga_lugar_id: d.lugar_id, descarga_contacto: descarga.contacto, descarga_telefono: descarga.telefono, descarga_detalle: descarga.detalle,
+      paradas: paradas.filter((x) => x.ref).map((x) => ({ ...aIds(x), contacto: x.contacto, telefono: x.telefono, tipo: x.tipo, bolsas: x.bolsas, kilos: x.kilos, detalle: x.detalle })),
+      departamentos: repartoEnviar(f.departamentos), clases: repartoEnviar(f.clases),
     };
-    if (!esLog) { delete p.area_id; delete p.cuenta_id; }
+    if (!esLog) { delete p.area_id; delete p.cuenta_id; delete p.categoria_id; delete p.traspaso; }
     setGuardando(true);
     const { data, error: e } = editId ? await supabase.rpc("editar_pedido_interno", { p_id: editId, p }) : await supabase.rpc("crear_pedido_interno", { p });
     setGuardando(false);
+    if (e) await cargarLugares();
     if (e) return setError(friendlyError(e));
     const nums = editId ? numero : (data || []).join(", ");
     router.push(esLog ? `/pedidos?tipo=interno&ok=${encodeURIComponent(nums)}` : `/solicitudes?ok=${encodeURIComponent(nums)}`);
@@ -127,54 +143,64 @@ function Formulario({ profile }) {
       <div key={key} className="rounded-md border border-stone-200 bg-white p-3 space-y-2">
         <div className="flex items-center gap-2">
           <span className="text-[13px] font-semibold text-stone-800">{titulo}</span>
-          {quitar && <button type="button" onClick={quitar} className="ml-auto text-[12px] text-stone-500 underline">Quitar parada</button>}
+          {quitar && <button type="button" onClick={quitar} className="ml-auto text-[12px] text-stone-500 underline">Quitar</button>}
         </div>
         <BuscadorSelect value={pt.ref} onChange={(v) => (v === "__nuevo" ? setNuevoLugar({ para, nombre: "", tipo: "campo", domicilio: "", localidad: "", provincia: "", gps: "", contacto: "", telefono: "", horario: "" }) : set({ ...pt, ref: v }))} options={opciones} className={inp} placeholder="Buscar planta o lugar (nombre, localidad)…"
           extras={[{ value: "__nuevo", label: "+ No está en la lista: crear un lugar nuevo", alFinal: true }]} />
-        {d && (
+        {d && (d.domicilio || d.horario) && (
           <div className="text-[12px] text-stone-500">
             {d.domicilio && <div>{d.domicilio}</div>}
             {d.horario && <div>Horario: {d.horario}</div>}
-            {d.gps ? <a href={urlMaps(d.gps)} target="_blank" rel="noreferrer" className="text-sky-700 underline">📍 Ver ubicación en Google Maps</a>
-              : <div className="text-amber-700">Este lugar no tiene ubicación de Maps (no entra en el cálculo de km).</div>}
-            {String(pt.ref).startsWith("l:") ? (
-              ubic?.key === key ? (
-                <div className="mt-1.5 rounded-md border border-sky-200 bg-sky-50/50 p-2 space-y-1.5">
-                  <label className={lab}>Nuevo link de Google Maps (o coordenadas)</label>
-                  <input autoFocus value={ubic.gps} onChange={(e) => setUbic({ ...ubic, gps: e.target.value })} placeholder="https://maps.app.goo.gl/…" className={inp} />
-                  <div className="text-[11.5px] text-stone-500">Queda guardado en el lugar para los próximos pedidos (y para los pedidos abiertos que van a este lugar).</div>
-                  {ubic.error && <div className="text-[12px] text-red-700">{ubic.error}</div>}
-                  <div className="flex gap-2">
-                    <button type="button" disabled={ubic.guardando || !ubic.gps.trim()} onClick={guardarUbic} className="px-3 py-1 rounded-md bg-emerald-700 text-white text-[12.5px] disabled:opacity-40">{ubic.guardando ? "Guardando…" : "Guardar ubicación"}</button>
-                    <button type="button" onClick={() => setUbic(null)} className="px-2 py-1 text-[12.5px] text-stone-500 underline">Cancelar</button>
-                  </div>
-                </div>
-              ) : (
-                <button type="button" onClick={() => setUbic({ key, ref: pt.ref, gps: "", guardando: false, error: "" })} className="mt-1 text-[12px] text-sky-700 underline">{d.gps ? "¿Cambió la ubicación? Pegar el link nuevo" : "Agregar ubicación (link de Google Maps)"}</button>
-              )
-            ) : (
-              <div className="text-[11.5px] text-stone-400">La ubicación de las plantas la actualiza Logística (Administración → Plantas).</div>
-            )}
           </div>
         )}
         {typeof para === "number" && (
-          <div className="grid gap-2 grid-cols-3">
-            <div><label className={lab}>En esta parada</label>
-              <select value={pt.tipo || "descarga"} onChange={(e) => set({ ...pt, tipo: e.target.value })} className={inp}><option value="carga">Carga</option><option value="descarga">Descarga</option></select>
-            </div>
+          <div className="grid gap-2 grid-cols-2">
             <div><label className={lab}>Bolsas</label><input inputMode="numeric" value={pt.bolsas} onChange={(e) => set({ ...pt, bolsas: e.target.value.replace(/\D/g, "") })} className={inp} /></div>
             <div><label className={lab}>Kilos</label><input inputMode="decimal" value={pt.kilos} onChange={(e) => set({ ...pt, kilos: e.target.value.replace(/[^\d,]/g, "") })} className={inp} /></div>
           </div>
         )}
-        <div className="grid gap-2 sm:grid-cols-2">
+        {(typeof para === "number" || para === "descarga") && (
+          <div><label className={lab}>{pt.tipo === "carga" && typeof para === "number" ? "Qué se carga acá" : "Qué se descarga acá"}</label>
+            <input value={pt.detalle || ""} onChange={(e) => set({ ...pt, detalle: e.target.value })} placeholder="Ej.: 200 bolsas de semilla / 2 pallets de insumos" className={inp} /></div>
+        )}
+        <div className="grid gap-2 sm:grid-cols-3">
           <div><label className={lab}>Contacto</label><input value={pt.contacto} onChange={(e) => set({ ...pt, contacto: e.target.value })} placeholder={d?.contacto || "Nombre"} className={inp} /></div>
           <div><label className={lab}>Teléfono</label><input value={pt.telefono} onChange={(e) => set({ ...pt, telefono: e.target.value })} placeholder={d?.telefono || ""} className={inp} /></div>
+          <div><label className={lab}>Ubicación (link de Maps){d?.gps && <a href={urlMaps(pt.gpsEdit !== undefined && pt.gpsEdit.trim() ? pt.gpsEdit : d.gps)} target="_blank" rel="noreferrer" className="ml-1.5 font-normal text-sky-700 underline">ver</a>}</label>
+            {String(pt.ref).startsWith("l:")
+              ? <input value={pt.gpsEdit !== undefined ? pt.gpsEdit : d?.gps || ""} onChange={(e) => set({ ...pt, gpsEdit: e.target.value })} placeholder="Pegá el link de Google Maps" className={`${inp} ${pt.gpsEdit !== undefined && pt.gpsEdit.trim() !== String(d?.gps || "").trim() ? "border-amber-400 bg-amber-50" : ""}`} />
+              : <input value={d?.gps || ""} readOnly disabled placeholder={pt.ref ? "La carga Logística (Plantas)" : "Elegí el lugar"} className={`${inp} bg-stone-50 text-stone-500`} />}
+          </div>
         </div>
+        {pt.gpsEdit !== undefined && String(pt.ref).startsWith("l:") && pt.gpsEdit.trim() !== String(d?.gps || "").trim() && pt.gpsEdit.trim() && <div className="text-[11.5px] text-amber-800">La ubicación nueva queda guardada en el lugar para los próximos pedidos (y para los pedidos abiertos que van ahí).</div>}
+        {d && !d.gps && !(pt.gpsEdit || "").trim() && <div className="text-[11.5px] text-amber-700">Este lugar no tiene ubicación de Maps (no entra en el cálculo de km).</div>}
         {d?.contacto && !pt.contacto && <div className="text-[11.5px] text-stone-400">Si lo dejás vacío va el contacto cargado del lugar.</div>}
       </div>
     );
   };
   const lista = (k) => listas.filter((x) => x.lista === k);
+  // Departamento / Clase: uno o varios con porcentaje (suman 100 %)
+  const reparto = (campo, listaK, titulo) => {
+    const arr = f[campo];
+    const setArr = (v) => setF({ ...f, [campo]: v });
+    const varios = arr.length > 1;
+    const tot = arr.reduce((a, x) => a + (Number(numAR(x.pct)) || 0), 0);
+    return (
+      <div className="space-y-1.5">
+        <label className={lab}>{titulo} *{varios && <span className={`ml-2 font-normal ${Math.abs(tot - 100) > 0.01 ? "text-red-700" : "text-emerald-700"}`}>suma {String(Math.round(tot * 100) / 100).replace(".", ",")} %</span>}</label>
+        {arr.map((x, i) => (
+          <div key={i} className="flex gap-1.5 items-center">
+            <select value={x.id} onChange={(e) => setArr(arr.map((y, j) => (j === i ? { ...y, id: e.target.value } : y)))} className={inp}>
+              <option value="">—</option>{lista(listaK).map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+            </select>
+            {varios && <div className="relative w-24 shrink-0"><input inputMode="decimal" value={x.pct} onChange={(e) => setArr(arr.map((y, j) => (j === i ? { ...y, pct: e.target.value.replace(/[^\d,]/g, "") } : y)))} className={`${inp} pr-6 text-right`} /><span className="absolute right-2 top-2 text-stone-400 text-sm">%</span></div>}
+            {varios && <button type="button" onClick={() => setArr(arr.filter((_, j) => j !== i))} title="Quitar" className="text-stone-400 hover:text-red-700 px-1">×</button>}
+          </div>
+        ))}
+        <button type="button" onClick={() => setArr(arr.length === 1 ? [{ ...arr[0], pct: arr[0].pct || "" }, { id: "", pct: "" }] : [...arr, { id: "", pct: "" }])} className="text-[12px] text-sky-700 underline">+ Repartir con otro {titulo.toLowerCase()}</button>
+      </div>
+    );
+  };
 
   return (
     <NavBar profile={profile}>
@@ -199,17 +225,28 @@ function Formulario({ profile }) {
           </div>
         </section>
 
-        <section className="space-y-2">
+        <section className="panel p-4 space-y-3">
+          <div className="text-[13px] font-semibold text-stone-800">Recorrido</div>
           {punto({ key: "c", titulo: "Carga *", pt: carga, set: setCarga, para: "carga" })}
-          {paradas.map((p, i) => punto({ key: `p${i}`, titulo: `Parada intermedia ${i + 1}`, pt: p, set: (v) => setParadas(paradas.map((x, j) => (j === i ? v : x))), para: i, quitar: () => setParadas(paradas.filter((_, j) => j !== i)) }))}
-          <button type="button" onClick={() => setParadas([...paradas, { ...vacioPunto }])} className="text-[13px] text-sky-700 underline">+ Agregar parada intermedia</button>
-          <label className="flex items-start gap-2 rounded-md border border-stone-200 bg-stone-50 px-3 py-2 text-[13px]">
-            <input type="checkbox" checked={f.traspaso} onChange={(e) => { setF({ ...f, traspaso: e.target.checked }); if (e.target.checked && carga.ref) setDescarga({ ...descarga, ref: carga.ref }); }} className="mt-0.5" />
-            <span><b>Traspaso de stock</b>: carga y descarga en el mismo lugar (no se calculan km).</span>
-          </label>
-          {punto({ key: "d", titulo: "Descarga *", pt: descarga, set: setDescarga, para: "descarga" })}
-        </section>
+          {esLog && (
+            <label className="flex items-start gap-2 rounded-md border border-stone-200 bg-stone-50 px-3 py-2 text-[13px]">
+              <input type="checkbox" checked={f.traspaso} onChange={(e) => { setF({ ...f, traspaso: e.target.checked }); if (e.target.checked && carga.ref) setDescarga({ ...descarga, ref: carga.ref }); }} className="mt-0.5" />
+              <span><b>Traspaso de stock</b>: carga y descarga en el mismo lugar (no se calculan km). Solo Logística.</span>
+            </label>
+          )}
+          {paradas.map((p, i) => {
+            const nDesc = paradas.slice(0, i + 1).filter((x) => x.tipo !== "carga").length;
+            const nCarga = paradas.slice(0, i + 1).filter((x) => x.tipo === "carga").length + 1;
+            return punto({ key: `p${i}`, titulo: p.tipo === "carga" ? `Carga ${nCarga}` : `Descarga ${nDesc}`, pt: p, set: (v) => setParadas(paradas.map((x, j) => (j === i ? v : x))), para: i, quitar: () => setParadas(paradas.filter((_, j) => j !== i)) });
+          })}
+          {punto({ key: "d", titulo: paradas.some((x) => x.tipo !== "carga") ? `Descarga ${paradas.filter((x) => x.tipo !== "carga").length + 1} (última) *` : "Descarga *", pt: descarga, set: setDescarga, para: "descarga" })}
+          <div className="flex flex-wrap gap-4">
+            <button type="button" onClick={() => setParadas([...paradas, { ...vacioPunto, tipo: "descarga" }])} className="text-[13px] text-sky-700 underline">+ Agregar otra descarga</button>
+            <button type="button" onClick={() => setParadas([...paradas, { ...vacioPunto, tipo: "carga" }])} className="text-[13px] text-sky-700 underline">+ Agregar otra carga en el camino</button>
+          </div>
+          <div className="text-[11.5px] text-stone-500">El camión hace el recorrido en este orden: carga, las paradas que agregues y la última descarga.</div>
 
+          <div className="border-t border-stone-200 pt-3 text-[13px] font-semibold text-stone-800">Mercadería</div>
         {nuevoLugar && (
           <section className="panel p-4 space-y-3 border-sky-300">
             <div className="font-semibold text-[14px]">Lugar nuevo</div>
@@ -231,8 +268,6 @@ function Formulario({ profile }) {
           </section>
         )}
 
-        <section className="panel p-4 space-y-3">
-          <div className="text-[13px] font-semibold text-stone-800">Carga</div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="sm:col-span-2"><label className={lab}>Tipo de carga *</label>
               <select value={f.tipo_carga_id} onChange={(e) => setF({ ...f, tipo_carga_id: e.target.value })} className={inp}>
@@ -258,17 +293,24 @@ function Formulario({ profile }) {
         <section className="panel p-4 space-y-3">
           <div className="text-[13px] font-semibold text-stone-800">Datos contables</div>
           <div className="grid gap-3 sm:grid-cols-2">
-            {LISTAS_CONTABLES.filter((l) => l.value !== "cuenta" || esLog).map((l) => (
-              <div key={l.value}><label className={lab}>{l.label}{l.value === "cuenta" ? " (Logística · obligatoria para confirmar)" : " *"}</label>
-                <select value={f[`${l.value}_id`]} onChange={(e) => setF({ ...f, [`${l.value}_id`]: e.target.value })} className={inp}>
-                  <option value="">—</option>{lista(l.value).map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+            {reparto("departamentos", "departamento", "Departamento")}
+            {reparto("clases", "clase", "Clase")}
+            <div><label className={lab}>Subsidiaria *</label>
+              <select value={f.subsidiaria_id} onChange={(e) => setF({ ...f, subsidiaria_id: e.target.value })} className={inp}>
+                <option value="">—</option>{lista("subsidiaria").map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+              </select>
+            </div>
+            {esLog && ["categoria", "cuenta"].map((k) => (
+              <div key={k}><label className={lab}>{k === "cuenta" ? "Cuenta" : "Categoría"} (Logística · obligatoria para confirmar)</label>
+                <select value={f[`${k}_id`]} onChange={(e) => setF({ ...f, [`${k}_id`]: e.target.value })} className={inp}>
+                  <option value="">—</option>{lista(k).map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
                 </select>
               </div>
             ))}
           </div>
         </section>
 
-        <div className="text-[12px] text-stone-500">* Obligatorios. La hora es opcional.{esLog ? "" : " La cuenta contable la completa Logística."}</div>
+        <div className="text-[12px] text-stone-500">* Obligatorios. La hora es opcional.{esLog ? "" : " La categoría y la cuenta contable las completa Logística."}</div>
         {error && <div className="text-sm rounded p-3 border bg-red-50 border-red-200 text-red-700">{error}</div>}
         <div className="flex gap-2">
           <button disabled={guardando} onClick={guardar} className="px-4 py-2.5 rounded-md bg-emerald-700 text-white text-[14px] font-medium disabled:opacity-60">{guardando ? "Guardando…" : editId ? "Guardar cambios" : "Enviar pedido"}</button>

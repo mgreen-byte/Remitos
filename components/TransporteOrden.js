@@ -19,7 +19,7 @@ export const listasTransporte = () => {
 const pat = (x) => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const inputCls = "border border-stone-300 rounded px-2 py-1.5 text-sm w-full";
 
-export default function TransporteOrden({ orden, puede, onCambio }) {
+export default function TransporteOrden({ orden, puede, puedeHora, onCambio }) {
   const [edit, setEdit] = useState(null); // { transp, chofer, chasis, acoplado }
   const [listas, setListas] = useState({ transportistas: [], choferes: [] });
   const [error, setError] = useState("");
@@ -57,7 +57,7 @@ export default function TransporteOrden({ orden, puede, onCambio }) {
           </button>
         )}
       </div>
-      <div className="px-3 pt-2"><HoraOrden orden={orden} puede={puede} onCambio={onCambio} /></div>
+      <div className="px-3 pt-2"><HoraOrden orden={orden} puede={puedeHora ?? puede} onCambio={onCambio} /></div>
       {!edit && (
         <div className="px-3 py-2 text-[13px]">
           {hay ? (

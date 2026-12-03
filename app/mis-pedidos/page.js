@@ -243,7 +243,7 @@ function MisPedidos({ profile }) {
                   <>
                     <div className="text-[13.5px]"><span className="text-stone-500">Carga en:</span> {nombrePunto(pi.carga)} <span className="text-stone-500">({lugarTexto(pi.carga)})</span></div>
                     {(pi.paradas || []).map((pa, i) => <div key={i} className="text-[13.5px]"><span className="text-stone-500">Parada {i + 1}{pa.accion ? ` (${pa.accion})` : ""}:</span> {nombrePunto(pa)} <span className="text-stone-500">({lugarTexto(pa)})</span>{detalleParada(pa) ? <span className="text-stone-600"> · {detalleParada(pa)}</span> : null}</div>)}
-                    <div className="text-[13.5px]"><span className="text-stone-500">Descarga en:</span> {nombrePunto(pi.descarga)} <span className="text-stone-500">({lugarTexto(pi.descarga)})</span></div>
+                    <div className="text-[13.5px]"><span className="text-stone-500">Descarga en:</span> {nombrePunto(pi.descarga)} <span className="text-stone-500">({lugarTexto(pi.descarga)})</span>{pi.descarga?.detalle ? <span className="text-stone-600"> · “{pi.descarga.detalle}”</span> : null}</div>
                     <div className="text-[13px] text-stone-700">{cargaTexto(pi) || "—"}</div>
                   </>
                 ) : (
