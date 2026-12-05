@@ -8,6 +8,7 @@ import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
 import PedidoUnidad from "@/components/PedidoUnidad";
 import RecorridoInterno from "@/components/RecorridoInterno";
+import { resumenSeguimiento } from "@/lib/seguimiento";
 import AsignacionPedido, { ESTADOS_PEDIDO } from "@/components/AsignacionPedido";
 import HoraOrden from "@/components/HoraOrden";
 import ParadasExtraOrden from "@/components/ParadasExtraOrden";
@@ -45,6 +46,8 @@ function Pedidos({ profile }) {
   const [lineas, setLineas] = useState({});
   const [pedidos, setPedidos] = useState({});
   const [confEnt, setConfEnt] = useState({}); // pedido de unidad -> remitos conformados que subió el transporte
+  const [marcas, setMarcas] = useState({}); // pedido de unidad -> marcas por parada (Llegó / Cargó / Descargó)
+  const segVer = (pid) => (pid && (marcas[pid] || []).length ? { marcas: marcas[pid], fotos: (confEnt[pid] || []).filter((c) => c.parada), puedeMarcar: false, onMarcar: () => {} } : null);
   const [transportes, setTransportes] = useState([]);
   const [plantas, setPlantas] = useState([]);
   const [productos, setProductos] = useState([]);
@@ -87,11 +90,17 @@ function Pedidos({ profile }) {
     setLineas(ls);
     setPedidos(Object.fromEntries((p.data || []).filter((x) => x.orden_id).map((x) => [x.orden_id, x])));
     setTransportes(t.data || []);
-    supabase.from("entrega_conformes").select("id, pedido_id, path, nombre, tipo, created_at, subido_por, subido_por_nombre").order("created_at").limit(5000).then(({ data: ce, error: ee }) => {
+    supabase.from("entrega_conformes").select("id, pedido_id, path, nombre, tipo, created_at, subido_por, subido_por_nombre, parada, parada_nombre").order("created_at").limit(5000).then(({ data: ce, error: ee }) => {
       if (ee) return;
       const m = {};
       for (const c of ce || []) (m[c.pedido_id] ||= []).push(c);
       setConfEnt(m);
+    });
+    supabase.from("viaje_marcas").select("pedido_id, parada, parada_nombre, tipo, evento, at, por_nombre, lat, lng").order("at").limit(10000).then(({ data: vm, error: ev }) => {
+      if (ev) return;
+      const m = {};
+      for (const x of vm || []) (m[x.pedido_id] ||= []).push(x);
+      setMarcas(m);
     });
     setPlantas(pl.data || []);
     setProductos(pr.data || []);
@@ -410,7 +419,7 @@ function Pedidos({ profile }) {
             </ul>
           </details>
         )}
-        {abierto === pi.id && <RecorridoInterno pi={pi} onCerrar={() => setAbierto(null)} />}
+        {abierto === pi.id && <RecorridoInterno pi={pi} onCerrar={() => setAbierto(null)} seguimiento={segVer(pi.pedido?.id)} />}
       </div>
     );
   };
@@ -458,6 +467,8 @@ function Pedidos({ profile }) {
     const etCorta = { por_confirmar: "Por confirmar", falta_unidad: "Falta la unidad", aceptado: "Programado", rechazado: "Rechazado", retira: "Retira / sin pedido", remitida: "Remitida", desestimado: "Desestimado", cancelado: "Cancelado" }[x.estado] || et;
     const abierta = abiertos.has(x.id);
     const atras = f && f < hoy && !cerrado(x);
+    const pidX = x.k === "o" ? pedidos[x.f.o.id]?.id : x.pi?.pedido?.id;
+    const seg = pidX && !(x.k === "o" ? pedidos[x.f.o.id]?.entrega_at : x.pi?.pedido?.entrega_at) ? resumenSeguimiento(marcas[pidX] || []) : null;
     return (
       <div key={x.id} className={`border-b border-stone-100 last:border-b-0 ${abierta ? "bg-stone-50/70" : ""}`}>
         <div onClick={() => abrir(x.id)} className={`cursor-pointer px-3 py-2 hover:bg-emerald-50/40 grid grid-cols-[22px_minmax(0,1fr)_14px] lg:grid-cols-[22px_82px_140px_minmax(0,1fr)_110px_180px_140px_14px] gap-x-3 gap-y-0.5 items-center text-[13px] ${atras ? "border-l-[3px] border-l-red-400" : "border-l-[3px] border-l-transparent"}`}>
@@ -470,6 +481,7 @@ function Pedidos({ profile }) {
               <span className={`shrink-0 text-[12px] ${atras ? "text-red-700 font-medium" : f === hoy ? "text-emerald-700 font-medium" : "text-stone-500"}`}>{f ? (f === hoy ? "HOY" : fmtFecha(f).slice(0, 5)) : ""}{x.k === "o" && x.f.o.hora_presentacion ? ` ${String(x.f.o.hora_presentacion).slice(0, 5)}` : ""}</span>
             </div>
             <div className="truncate text-stone-600 text-[12.5px]">{r.origen} → {r.destino}{r.transp ? ` · ${r.transp}` : ""}</div>
+            {seg && <div className="truncate text-[12px] text-indigo-800">📍 {seg.texto}</div>}
           </div>
           {/* Escritorio: columnas */}
           <span className={`hidden lg:block tabular-nums ${atras ? "text-red-700 font-semibold" : f === hoy ? "text-emerald-700 font-semibold" : "text-stone-700"}`}>{f ? (f === hoy ? "HOY" : fmtFecha(f)) : "—"}{x.k === "o" && x.f.o.hora_presentacion ? <span className="block text-[11.5px] font-normal text-stone-600">{String(x.f.o.hora_presentacion).slice(0, 5)} hs</span> : null}</span>
@@ -493,6 +505,7 @@ function Pedidos({ profile }) {
             <span className={`text-[11.5px] font-medium rounded px-1.5 py-0.5 ${cls}`}>{etCorta}</span>
             {r.sinAvisar && <span className="text-[11px] text-amber-700">✉ sin avisar</span>}
             {(confEnt[x.k === "o" ? pedidos[x.f.o.id]?.id : x.pi.pedido?.id] || []).length > 0 && <span className="text-[11px] text-emerald-700">📎 remito conformado</span>}
+            {seg && <span className="text-[11px] text-indigo-800 leading-tight" title={seg.texto}>📍 {seg.texto}</span>}
           </span>
           <span className={`text-stone-400 text-[11px] transition-transform ${abierta ? "rotate-90" : ""}`}>▶</span>
         </div>
@@ -523,7 +536,7 @@ function Pedidos({ profile }) {
           </>
         )}
         <div className="flex"><button onClick={() => setAbierto(abierto === o.id ? null : o.id)} className="text-[12px] text-sky-700 underline px-1 ml-auto">{abierto === o.id ? "Ocultar recorrido" : "Ver recorrido"}</button></div>
-        {abierto === o.id && <PedidoUnidad orden={o} lineas={lineas[o.id] || []} plantas={plantas} productos={productos} onCerrar={() => setAbierto(null)} />}
+        {abierto === o.id && <PedidoUnidad orden={o} lineas={lineas[o.id] || []} plantas={plantas} productos={productos} onCerrar={() => setAbierto(null)} seguimiento={segVer(pedidos[o.id]?.id)} />}
       </div>
     );
   };

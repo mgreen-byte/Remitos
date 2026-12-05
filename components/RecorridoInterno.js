@@ -3,21 +3,24 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { coordsDe, kmTramos, linkRecorrido, urlMaps } from "@/lib/rutas";
+import MarcaParada from "@/components/MarcaParada";
 import { urlBase, fmtFecha, fmtNum } from "@/lib/util";
 import { puntosDe, nombrePunto, lugarTexto, cargaTexto, horaTexto, textoInterno, descargarInternoPdf, tipoLugarLabel, detalleParada } from "@/lib/pedidosInternos";
 
-export default function RecorridoInterno({ pi, onCerrar }) {
+export default function RecorridoInterno({ pi, onCerrar, seguimiento = null }) {
   const pts = puntosDe(pi);
   const firma = pts.map((p) => p.gps || "").join("|");
   const [km, setKm] = useState({ tramo: [], total: null, estimado: false, faltan: 0, cargando: true });
   const [link, setLink] = useState("");
   const [corto, setCorto] = useState("");
   const [msg, setMsg] = useState("");
+  const [coords, setCoords] = useState([]);
 
   useEffect(() => {
     let vivo = true;
     (async () => {
       const cs = await Promise.all(pts.map((p) => (p.gps ? coordsDe(p.gps).catch(() => null) : null)));
+      if (vivo) setCoords(cs);
       if (pi.traspaso) { if (vivo) { setKm({ tramo: [], total: 0, estimado: false, faltan: 0, cargando: false }); setLink(""); } return; }
       const ok = []; const ref = [];
       cs.forEach((c, i) => { if (c) { ok.push(c); ref.push(i); } });
@@ -70,6 +73,7 @@ export default function RecorridoInterno({ pi, onCerrar }) {
       <div className="space-y-2">
         {pts.map((p, i) => {
           const az = p.paso === "CARGA", ve = p.paso === "DESCARGA";
+          const pasoSeg = { clave: `i:${i}`, tipo: az ? "carga" : "descarga", nombre: nombrePunto(p), coords: coords[i] || null };
           return (
             <div key={i} className={`rounded-md border p-3 text-[13px] ${az ? "border-sky-300 bg-sky-50" : ve ? "border-emerald-200 bg-white" : "border-stone-200 bg-white"}`}>
               <div className="flex items-start gap-2">
@@ -79,6 +83,7 @@ export default function RecorridoInterno({ pi, onCerrar }) {
                   {(p.domicilio || p.localidad) && <div className="text-stone-600">{[p.domicilio, lugarTexto(p)].filter(Boolean).join(" - ")}</div>}
                   {(p.contacto || p.telefono || p.horario) && <div className="text-stone-600">{[p.contacto && `Contacto: ${p.contacto}`, p.telefono, p.horario && `Horario: ${p.horario}`].filter(Boolean).join(" · ")}</div>}
                   {p.gps ? <a href={urlMaps(p.gps)} target="_blank" rel="noreferrer" className="text-[12px] text-sky-700 underline">Ubicación en Maps</a> : <div className="text-[12px] text-red-700">sin ubicación</div>}
+                  {seguimiento && <MarcaParada paso={pasoSeg} seg={{ ...seguimiento, onMarcar: (ps, ev) => seguimiento.onMarcar(ps, ev, pts.filter((q) => q.paso !== "CARGA").length) }} />}
                 </div>
                 {km.tramo[i] != null && <span className="text-[11.5px] rounded-full bg-emerald-50 text-emerald-800 px-2 py-0.5">{fmtNum(Math.round(km.tramo[i]))} km</span>}
               </div>

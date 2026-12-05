@@ -6,13 +6,14 @@ import { friendlyError, urlBase } from "@/lib/util";
 import { coordsDe, kmTramos, linkRecorrido, urlMaps } from "@/lib/rutas";
 import { lineasConDestino } from "@/lib/pedidosPortal";
 import { TIPOS_UNIDAD, armarPedido, textoPedido, descargarPedidoPdf, domPlanta, ordenarRecorrido, faltaCargar, resumenCarga } from "@/lib/pedidoUnidad";
+import MarcaParada from "@/components/MarcaParada";
 
 const EMPRESA_NOMBRE = { ms: "MS Technologies", stine: "Stine Seed" };
 const fmt = (n) => Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 0 });
 
 // Pedido de unidad al transporte (solo administrador): depósitos de carga (uno o varios),
 // paradas de descarga (clientes agrupados por ubicación), km de todo el recorrido.
-export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, productos = [], onCerrar, soloLectura = false }) {
+export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, productos = [], onCerrar, soloLectura = false, seguimiento = null }) {
   // Traslados: la descarga es la planta de destino (se lee con las demás plantas)
   const [destT, setDestT] = useState(null);
   useEffect(() => {
@@ -118,6 +119,13 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
     : k[0] === "x" ? { tipo: "extra", clave: k, ex: extras[Number(k.slice(2))], km: km.tramo[i] }
     : { tipo: "descarga", clave: k, pa: paradas[Number(k.slice(2))], km: km.tramo[i] }));
   const depositos = base.depositos.map((d) => depDe(d.planta_id));
+  // Seguimiento (marcas por parada): tipo y nombre de cada paso
+  const pasoSeg = (x) => x.tipo === "carga"
+    ? { clave: x.clave, tipo: "carga", nombre: x.dep.planta?.nombre || x.dep.nombre || "Carga", coords: ptDe(x.clave) }
+    : x.tipo === "extra"
+    ? { clave: x.clave, tipo: x.ex?.accion === "descarga" ? "descarga" : "carga", nombre: String(x.ex?.nombre || "Parada").split("|")[0].trim(), coords: ptDe(x.clave) }
+    : { clave: x.clave, tipo: "descarga", nombre: x.pa.clientes.map((c) => c.cliente).join(", ") || [x.pa.localidad, x.pa.provincia].filter(Boolean).join(", "), coords: ptDe(x.clave) };
+  const segConTotal = seguimiento && { ...seguimiento, onMarcar: (paso, ev) => seguimiento.onMarcar(paso, ev, pasos.filter((y) => pasoSeg(y).tipo === "descarga").length) };
   const nCarga = Object.fromEntries(pasos.map((x, i) => [x.tipo === "carga" ? x.dep.planta_id : "", i + 1]).filter((x) => x[0]));
   const totU = paradas.reduce((a, p) => a + p.unidades, 0);
   const totKg = paradas.reduce((a, p) => a + p.kg, 0);
@@ -203,6 +211,7 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
                   {pl.gps ? <a href={urlMaps(pl.gps)} target="_blank" rel="noreferrer" className="text-sky-700 underline">Ubicación en Maps</a> : <div className="text-red-700">Sin ubicación de Maps (Administración → Plantas)</div>}
                   <div>Contacto: {[pl.contacto_nombre, pl.contacto_telefono].filter(Boolean).join(" · ") || <span className="text-amber-700">sin cargar</span>} · Horario: {pl.horario_atencion || <span className="text-amber-700">sin cargar</span>}</div>
                   <div className="font-medium">Se carga: {fmt(x.dep.unidades)} u. · {fmt(x.dep.kg)} kg{depositos.length > 1 && x.para.length ? <span className="font-normal text-stone-500"> · para {x.para.join(", ")}</span> : null}</div>
+                  {segConTotal && <MarcaParada paso={pasoSeg(x)} seg={segConTotal} />}
                 </div>
               );
             }
@@ -220,6 +229,7 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
                   {ex.gps ? <a href={urlMaps(ex.gps)} target="_blank" rel="noreferrer" className="text-sky-700 underline">Ubicación en Maps</a> : <div className="text-red-700">Sin ubicación de Maps</div>}
                   {(ex.contacto || ex.telefono || ex.horario) && <div>Contacto: {[ex.contacto, ex.telefono].filter(Boolean).join(" · ") || "—"}{ex.horario ? ` · Horario: ${ex.horario}` : ""}</div>}
                   {ex.detalle && <div className="font-medium">{ex.accion === "descarga" ? "Se descarga" : "Se carga"}: {ex.detalle}</div>}
+                  {segConTotal && <MarcaParada paso={pasoSeg(x)} seg={segConTotal} />}
                 </div>
               );
             }
@@ -235,6 +245,7 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
                     {pa.contactos.length ? <div className="text-[12px]">Contacto: {pa.contactos.join(" / ")}</div> : <div className="text-[12px] text-amber-700">sin contacto</div>}
                     {pa.gps ? <a href={urlMaps(pa.gps)} target="_blank" rel="noreferrer" className="text-[12px] text-sky-700 underline">Ubicación en Maps</a> : <div className="text-[12px] text-red-700">sin ubicación</div>}
                     {falta && <div className="text-[12px] text-red-700 font-medium">Antes hay que cargar en {falta.map((id) => depDe(id).planta?.nombre || "otro depósito").join(" y ")}.</div>}
+                    {segConTotal && <MarcaParada paso={pasoSeg(x)} seg={segConTotal} />}
                   </div>
                   {i > 0 && <span className="text-[12px] text-emerald-800 bg-emerald-50 rounded-full px-2">{kmTxt(x.km)}</span>}
                   {pasos.length > 2 && !soloLectura && flechas}

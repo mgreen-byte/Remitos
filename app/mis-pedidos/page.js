@@ -3,7 +3,9 @@
 // chofer, patentes y tipo de equipo (completa el camión de la orden).
 import SubirConformeEntrega from "@/components/ConformeEntrega";
 import LinkChofer from "@/components/LinkChofer";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { resumenSeguimiento } from "@/lib/seguimiento";
+import { subirConforme } from "@/lib/conformes";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
 import PedidoUnidad from "@/components/PedidoUnidad";
@@ -52,6 +54,9 @@ function MisPedidos({ profile }) {
       for (const c of cs || []) (m[c.pedido_id] ||= []).push({ ...c, subido_por_nombre: c.subido_por, subido_por: undefined });
       setConfEnt(m);
     });
+    // Marcas por parada (seguimiento del viaje)
+    const idsP = (data || []).filter((x) => x.pedido?.estado === "aceptado").map((x) => x.pedido.id);
+    if (idsP.length) supabase.rpc("marcas_viajes", { p_pedidos: idsP }).then(({ data: mv, error: e3 }) => { if (!e3 && mv) setMarcas(mv); });
     // Traslados: datos de la planta de destino (para mostrar a dónde va)
     const ids = [...new Set((data || []).map((x) => x.orden?.planta_destino_id).filter(Boolean))];
     if (ids.length) supabase.from("plantas").select("*").in("id", ids).then(({ data: pl }) => setPlantasD(pl || []));
@@ -61,6 +66,30 @@ function MisPedidos({ profile }) {
   const est = (x) => (x.orden.estado === "cancelada" ? "cancelado" : x.pedido.entrega_at ? "finalizado" : x.pedido.salida_at ? "en_viaje"
     : x.pedido.estado === "aceptado" ? (tieneUnidad(x.pedido, x.orden) ? "aceptado" : "falta") : x.pedido.estado);
   const [confEnt, setConfEnt] = useState({}); // pedido_id -> remitos conformados subidos
+  const [marcas, setMarcas] = useState({ marcas: [], fotos: [] }); // seguimiento parada por parada
+  const marcasDe = (id) => marcas.marcas.filter((m) => m.pedido_id === id);
+  const fotoRef = useRef(null);
+  const fotoPara = useRef(null);
+  const segDe = (x, puede) => ({
+    marcas: marcasDe(x.pedido.id),
+    fotos: marcas.fotos.filter((f) => f.pedido_id === x.pedido.id),
+    puedeMarcar: puede,
+    onMarcar: async (paso, evento, ndesc) => {
+      const { error: e } = await supabase.rpc("marcar_parada", { p_pedido: x.pedido.id, p_parada: paso.clave, p_nombre: paso.nombre, p_tipo: paso.tipo, p_evento: evento, p_descargas: ndesc });
+      if (e) setError(friendlyError(e)); else cargar();
+    },
+    onFoto: (paso) => { fotoPara.current = { pedido_id: x.pedido.id, paso }; fotoRef.current?.click(); },
+  });
+  const subirFotoParada = async (files) => {
+    const d = fotoPara.current; fotoPara.current = null;
+    if (!d || !files?.length) return;
+    for (const f of files) {
+      const r = await subirConforme({ tipo: "entrega", pedido_id: d.pedido_id, parada: d.paso.clave, parada_nombre: d.paso.nombre }, f);
+      if (r.error) { setError(r.error); break; }
+    }
+    if (fotoRef.current) fotoRef.current.value = "";
+    cargar();
+  };
   const [recordar, setRecordar] = useState(null); // pedido recién entregado: recordarle el remito conformado
   const [cierre, setCierre] = useState(null); // { id, remito, cpe, km, kg_descargados } (internos, al marcar "Entregué")
   const viaje = async (id, paso, datos) => {
@@ -151,6 +180,7 @@ function MisPedidos({ profile }) {
 
   return (
     <NavBar profile={profile}>
+      <input ref={fotoRef} type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={(e) => subirFotoParada([...e.target.files])} />
       <div className="max-w-4xl mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-4">
         <header>
           <h1 className="text-[20px] sm:text-[22px] font-semibold text-stone-900">Mis pedidos de unidad</h1>
@@ -237,6 +267,7 @@ function MisPedidos({ profile }) {
                     </div>
                     <div className="truncate text-[13.5px] text-stone-800 mt-0.5">{desde} <span className="text-stone-400">→</span> {hasta}</div>
                     <div className="truncate text-[12px] text-stone-500">{[cargaCorta, o.tipo_unidad, (varios || eligeRS) ? x.transporte : "", ["aceptado", "en_viaje"].includes(e) && o.chasis ? o.chasis : ""].filter(Boolean).join(" · ")}</div>
+                    {(() => { const r = !["finalizado", "cancelado"].includes(e) && resumenSeguimiento(marcasDe(p.id)); return r ? <div className="truncate text-[12px] text-indigo-800">📍 {r.texto}{r.desc ? ` · ${r.desc} descarga${r.desc > 1 ? "s" : ""} hecha${r.desc > 1 ? "s" : ""}` : ""}</div> : null; })()}
                   </div>
                   <span className={`mt-1 text-stone-400 text-[11px] transition-transform ${ab ? "rotate-90" : ""}`}>▶</span>
                 </button>
@@ -304,7 +335,7 @@ function MisPedidos({ profile }) {
                     {p.estado !== "aceptado" && <button disabled={guardando} onClick={() => aceptar(x)} className="px-3 py-2 rounded-md bg-emerald-700 text-white text-[14px] font-medium disabled:opacity-60">Aceptar</button>}
                     <button onClick={() => abrirUnidad(x)} className={`px-3 py-2 rounded-md text-[14px] font-medium ${e === "falta" ? "bg-emerald-700 text-white" : "border border-emerald-600 text-emerald-800 bg-white"}`}>{e === "aceptado" ? "Cambiar la unidad" : p.estado === "aceptado" ? "Cargar la unidad" : "Aceptar y cargar la unidad"}</button>
                     {p.estado !== "rechazado" && <button onClick={() => setForm({ id: p.id, modo: "rechazar", motivo: "" })} className="px-3 py-2 rounded-md border border-stone-300 bg-white text-[14px]">Rechazar</button>}
-                    <button onClick={() => setVer(ver === p.id ? null : p.id)} className="px-3 py-2 text-[13.5px] text-sky-700 underline">{ver === p.id ? "Ocultar recorrido" : "Ver recorrido y carga"}</button>
+                    <button onClick={() => setVer(ver === p.id ? null : p.id)} className="px-3 py-2 text-[13.5px] text-sky-700 underline">{ver === p.id ? "Ocultar recorrido" : ["aceptado", "en_viaje"].includes(e) ? "Recorrido · marcar paradas" : "Ver recorrido y carga"}</button>
                   </div>
                 )}
                 {f?.modo === "unidad" && (
@@ -354,8 +385,8 @@ function MisPedidos({ profile }) {
                     </div>
                   </div>
                 )}
-                {cerrado && <button onClick={() => setVer(ver === p.id ? null : p.id)} className="px-1 text-[13px] text-sky-700 underline">{ver === p.id ? "Ocultar recorrido" : "Ver recorrido"}</button>}
-                {ver === p.id && (pi ? <RecorridoInterno pi={{ ...pi, transporte: x.transporte }} onCerrar={() => setVer(null)} /> : <PedidoUnidad orden={o} lineas={x.lineas} plantas={plantasD} soloLectura onCerrar={() => setVer(null)} />)}
+                {cerrado && <button onClick={() => setVer(ver === p.id ? null : p.id)} className={e === "en_viaje" ? "px-3 py-2 rounded-md border border-indigo-600 text-indigo-800 text-[14px] font-medium" : "px-1 text-[13px] text-sky-700 underline"}>{ver === p.id ? "Ocultar recorrido" : e === "en_viaje" ? "Recorrido · marcar paradas" : "Ver recorrido"}</button>}
+                {ver === p.id && (() => { const sg = p.estado === "aceptado" && tieneUnidad(p, o) ? segDe(x, !p.entrega_at) : null; return pi ? <RecorridoInterno pi={{ ...pi, transporte: x.transporte }} onCerrar={() => setVer(null)} seguimiento={sg} /> : <PedidoUnidad orden={o} lineas={x.lineas} plantas={plantasD} soloLectura onCerrar={() => setVer(null)} seguimiento={sg} />; })()}
                 </div>
                 )}
               </div>

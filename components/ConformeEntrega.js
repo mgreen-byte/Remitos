@@ -13,7 +13,7 @@ export function ListaConformesEntrega({ lista, onBorrado, puedeBorrar }) {
       {lista.map((c, i) => (
         <span key={c.id} className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5">
           <button type="button" onClick={async () => { const r = await abrirConforme(c.path); if (r.error) setMsg(r.error); }} className="text-emerald-800 underline">
-            {c.tipo === "application/pdf" ? "PDF" : "Foto"} {i + 1}
+            {c.tipo === "application/pdf" ? "PDF" : "Foto"} {i + 1}{c.parada_nombre ? ` · ${String(c.parada_nombre).slice(0, 30)}` : ""}
           </button>
           <span className="text-[11px] text-stone-400">{new Date(c.created_at).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}{c.subido_por_nombre ? ` · ${c.subido_por_nombre}` : ""}</span>
           {puedeBorrar && puedeBorrar(c) && (
