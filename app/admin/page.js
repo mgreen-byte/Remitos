@@ -199,7 +199,7 @@ function AdminInner({ profile }) {
         )}
         {tab === "contables" && (
           <CrudTable key="contables" table="listas_contables" orderBy="nombre" canDelete importar={{ titulo: "Listas contables", clave: ["lista", "nombre"], ejemplo: [{ lista: "departamento", nombre: "LOGISTICA", activo: true }, { lista: "cuenta", nombre: "5.1.02 FLETES", activo: true }] }}
-            help="Opciones de Departamento, Clase, Subsidiaria y Cuenta para los pedidos internos. Cargá una fila por opción y elegí a qué lista pertenece."
+            help="Opciones de Departamento, Clase, Subsidiaria, Cuenta, Categoría (pedidos internos y Movimientos) y Tipo de movimiento (Movimientos). Cargá una fila por opción y elegí a qué lista pertenece."
             columns={[{ key: "lista", label: "Lista", type: "select", options: LISTAS_CONTABLES }, { key: "nombre", label: "Opción", type: "text", upper: true }, { key: "activo", label: "Activo", type: "bool" }]} />
         )}
       </div>
