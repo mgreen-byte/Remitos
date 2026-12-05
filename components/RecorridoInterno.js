@@ -7,7 +7,7 @@ import MarcaParada from "@/components/MarcaParada";
 import { urlBase, fmtFecha, fmtNum } from "@/lib/util";
 import { puntosDe, nombrePunto, lugarTexto, cargaTexto, horaTexto, textoInterno, descargarInternoPdf, tipoLugarLabel, detalleParada } from "@/lib/pedidosInternos";
 
-export default function RecorridoInterno({ pi, onCerrar, seguimiento = null }) {
+export default function RecorridoInterno({ pi, onCerrar, seguimiento = null, guardarKm = false }) {
   const pts = puntosDe(pi);
   const firma = pts.map((p) => p.gps || "").join("|");
   const [km, setKm] = useState({ tramo: [], total: null, estimado: false, faltan: 0, cargando: true });
@@ -31,6 +31,8 @@ export default function RecorridoInterno({ pi, onCerrar, seguimiento = null }) {
       const tramo = pts.map(() => null);
       ref.forEach((i, k) => { if (k > 0) tramo[i] = r.tramos[k - 1]; });
       setKm({ tramo, total: r.tramos.reduce((a, b) => a + b, 0), estimado: r.estimado, tierra: r.tierra, osrm: r.fuente === "osrm", faltan, cargando: false });
+      const tot = r.tramos.reduce((a, b) => a + b, 0);
+      if (guardarKm && pi.id && pi.km == null && !faltan && !r.estimado && tot > 0) supabase.rpc("fijar_km_auto", { p_k: "i", p_id: pi.id, p_km: tot }).then(() => {}, () => {});
       setLink(linkRecorrido(ok));
     })();
     return () => { vivo = false; };

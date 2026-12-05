@@ -71,6 +71,7 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
         if (c.nullable && v === "") v = null; // campo opcional vacío = sin dato
       }
       else if (c.type === "select" && c.nullable && v === "") v = null;
+      else if (c.type === "date") v = v || null;
       out[c.key] = v;
     });
     return out;
@@ -164,6 +165,7 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
       <input
         value={v ?? ""}
         onChange={(e) => set(c.key, c.upper ? up(e.target.value) : c.digits ? e.target.value.replace(/\D/g, "").slice(0, c.digits) : e.target.value)}
+        type={c.type === "date" ? "date" : undefined}
         inputMode={c.type === "number" || c.digits ? "decimal" : undefined}
         placeholder={c.placeholder}
         className={inputCls}
@@ -177,6 +179,8 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
     if (c.type === "select") return c.options.find((o) => o.value === v)?.label ?? "—";
     if (c.type === "multi") return (v || []).map((x) => c.options?.find((o) => o.value === x)?.label ?? x).join(", ") || "—";
     if (c.type === "list") return (v || []).join(", ") || "—";
+    if (c.type === "date" && v) return String(v).slice(0, 10).split("-").reverse().join("/");
+    if (c.type === "number" && v != null && v !== "" && c.miles) return Number(v).toLocaleString("es-AR", { maximumFractionDigits: 2 });
     return v === null || v === undefined || v === "" ? "—" : String(v);
   };
 

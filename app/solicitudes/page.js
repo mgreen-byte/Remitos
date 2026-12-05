@@ -24,6 +24,7 @@ function Solicitudes({ profile }) {
   const [msg, setMsg] = useState(null);
   const [grupo, setGrupo] = useState("curso");
   const [ver, setVer] = useState(null);
+  const [costos, setCostos] = useState({}); // id -> { subtotal, total, falta }
   const [cancelar, setCancelar] = useState(null); // { id, motivo }
   const [visto] = useState(() => { try { return localStorage.getItem("solicitudesVisto") || ""; } catch { return ""; } });
 
@@ -32,6 +33,9 @@ function Solicitudes({ profile }) {
     setCargando(false);
     if (error) return setMsg({ tipo: "error", texto: friendlyError(error) });
     setLista(data || []);
+    // Costo estimado del flete (si falta la migración, no rompe)
+    const ids = (data || []).map((x) => x.id);
+    if (ids.length) supabase.rpc("costo_internos", { p_ids: ids }).then(({ data: c, error: e2 }) => { if (!e2) setCostos(Object.fromEntries((c || []).map((y) => [y.id, y]))); });
     try { localStorage.setItem("solicitudesVisto", new Date().toISOString()); } catch {}
   }, []);
   useEffect(() => {
@@ -98,6 +102,7 @@ function Solicitudes({ profile }) {
                 </div>
                 <div className="text-[13.5px]"><b>{nombrePunto(x.carga)}</b> <span className="text-stone-500">({lugarTexto(x.carga)})</span>{(x.paradas || []).length > 0 && <span className="text-stone-500"> → {x.paradas.length} parada(s)</span>} <span className="text-stone-400">→</span> <b>{nombrePunto(x.descarga)}</b> <span className="text-stone-500">({lugarTexto(x.descarga)})</span></div>
                 <div className="text-[12.5px] text-stone-600">{x.tipo_unidad ? `${x.tipo_unidad} · ` : ""}{x.traspaso ? "Traspaso de stock · " : ""}{cargaTexto(x)}{x.solicitante_nombre ? ` · pidió ${x.solicitante_nombre}` : ""}</div>
+                {costos[x.id]?.subtotal != null && Number(costos[x.id].subtotal) > 0 && <div className="text-[12.5px] text-stone-700">Costo estimado del flete: <b>$ {Math.round(Number(costos[x.id].subtotal)).toLocaleString("es-AR")}</b> + IVA</div>}
                 {(x.pedido_transporte || x.chasis) && e !== "cancelado" && (
                   <div className="text-[13px] text-emerald-800">Transporte: <b>{x.pedido_transporte || x.transporte}</b>{x.chasis ? ` · ${x.chofer?.nombre || "—"}${x.chofer?.dni ? ` (${fmtDocChofer(x.chofer.dni)})` : ""} · ${x.chasis}${x.acoplado ? " / " + x.acoplado : ""}` : " · unidad a confirmar"}</div>
                 )}

@@ -82,9 +82,38 @@ const kgEnviados = (x) => {
 const kgDescargados = (x) => num(x.kg_descargados ?? x.carga?.kg_descargados);
 const totalBolsas = (x) => Number(x.bolsas?.venta || 0) + Number(x.bolsas?.consig || 0) + Number(x.bolsas?.traslado || 0);
 
+const APROBACIONES = ["Factura pendiente", "Ok", "Controlado", "Rechazada", "N/A"];
+const pesos = (v) => (v == null || v === "" ? "" : `$ ${Number(v).toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`);
+// Estimado (total con IVA) que se compara con lo facturado: el que quedó fijo al aprobar o el calculado ahora
+const estimadoDe = (x) => (x.tarifa?.fact?.estimado_fijo ?? x.tarifa?.total ?? null);
+const difDe = (x) => (x.tarifa?.fact?.facturado != null && estimadoDe(x) != null ? Number(x.tarifa.fact.facturado) - Number(estimadoDe(x)) : null);
+// Estado de facturación para filtros y chips
+function factEstado(x) {
+  const t = x.tarifa;
+  if (!t) return null;
+  const a = t.fact?.aprobacion;
+  if (a === "Rechazada") return "rechazada";
+  if (a === "Ok" || a === "Controlado") return difDe(x) && Math.abs(difDe(x)) >= 1 ? "diferencia" : "ok";
+  if (a === "N/A" || t.tipo === "sin" || t.tipo === "comparte" || ["cancelado", "desestimado"].includes(x.est)) return "na";
+  if (t.falta) return "sin_tarifa";
+  return "pendiente";
+}
+const FACT = { pendiente: ["Factura pendiente", "text-amber-700"], sin_tarifa: ["Falta tarifa", "text-red-700"], ok: ["Facturado ok", "text-emerald-700"], diferencia: ["Facturado con diferencia", "text-orange-700"], rechazada: ["Factura rechazada", "text-red-700"], na: ["Sin costo / N/A", "text-stone-500"] };
+
 // Fila con las columnas de la planilla (mismo nombre y orden), para la vista Planilla y el Excel
-function filaPlanilla(x) {
+function filaPlanilla(x, plata = false) {
   const env = kgEnviados(x), desc = kgDescargados(x);
+  const t = x.tarifa || {};
+  const p = plata ? {
+    "N° FC": t.fact?.n_fc || "", "N° NC": t.fact?.n_nc || "", Aprobacion: t.fact?.aprobacion || (factEstado(x) === "na" ? "N/A" : "Factura pendiente"),
+  } : {};
+  const p2 = plata ? {
+    Tarifa: t.nombre || (t.falta ? `(${t.falta})` : ""), Kms2: t.modo === "fijo" ? 1 : t.km ?? "", "Aforo (Tn.)": t.tipo === "tarifario" ? t.aforo ?? "" : "",
+    "Importe calculado": t.tipo === "tarifario" ? Number(t.valor) : 0, "Importe Kms.": t.modo === "km" ? Number(t.valor) : t.modo === "fijo" ? Number(t.valor) : 0, "Importe fijo": t.extra ? Number(t.extra) : "",
+    "Desc tarifa %": t.descuento ? Number(t.descuento) / 100 : "", NC: "", Subtotal: t.subtotal != null ? Number(t.subtotal) : "", "Total (IVA incluido)": t.total != null ? Number(t.total) : "",
+    "$ / Kms": t.por_km != null ? Number(t.por_km) : "", "$ / TN Final": t.por_tn != null ? Number(t.por_tn) : "",
+    "Facturado": t.fact?.facturado != null ? Number(t.fact.facturado) : "", "Diferencia": difDe(x) != null ? difDe(x) : "",
+  } : {};
   return {
     Orden: x.numero, Estado: estadoPlanilla(x.est), "N°": Number(x.n_viaje ?? 1), "Fecha de pedido": x.fecha ? fmtFecha(x.fecha) : "", "Hora / Turno": x.hora || "",
     "Deposito carga": x.origen || "", "Localidad carga": x.loc_origen || "", "Deposito descarga": x.destino || x.clientes || "", "Localidad descarga": x.loc_destino || "",
@@ -96,8 +125,10 @@ function filaPlanilla(x) {
     Transporte: x.cam.transporte ? `${x.cam.transporte}${x.transporte_cuit ? ` - [${String(x.transporte_cuit).replace(/\D/g, "")}]` : ""}` : "",
     Chofer: x.cam.chofer ? `${x.cam.chofer}${x.cam.dni ? ` - [${String(x.cam.dni).replace(/\D/g, "")}]` : ""}` : "",
     Chasis: x.cam.chasis, Acoplado: x.cam.acoplado, Equipo: x.pedido?.tipo_equipo || "",
+    ...p,
     "Categoria ": x.categoria || "", "Cuenta ": x.cuenta || "", Departamento: x.departamento || "", Clase: x.clase || "", Subsidiaria: x.subsidiaria || "",
     "Tipo de movimiento": x.tipo_movimiento || "", Observaciones: x.obs_mov || "",
+    ...p2,
     "Estado (plataforma)": ESTADO[x.est][0], Tipo: TIPO[x.tipo][0],
   };
 }
@@ -108,18 +139,26 @@ const COLS_PLANILLA = [
   ["KG Enviados", 86, 1], ["KG Descargados", 96, 1], ["Dif. Env/Desc", 80, 1], ["Solicita", 100], ["Transporte", 220], ["Chofer", 200], ["Chasis", 80], ["Acoplado", 80], ["Equipo", 130],
   ["Categoria ", 120], ["Cuenta ", 220], ["Departamento", 170], ["Clase", 130], ["Subsidiaria", 160], ["Tipo de movimiento", 210], ["Observaciones", 200],
 ];
+const COLS_PLATA = [["Tarifa", 210], ["Kms2", 56, 1], ["Aforo (Tn.)", 70, 1], ["Importe calculado", 100, 1], ["Importe Kms.", 90, 1], ["Importe fijo", 86, 1], ["Desc tarifa %", 76, 1], ["Subtotal", 110, 1], ["Total (IVA incluido)", 120, 1], ["N° FC", 100], ["N° NC", 90], ["Aprobacion", 120], ["Facturado", 110, 1], ["Diferencia", 100, 1]];
 
 function Movimientos({ profile }) {
-  const [f, setF] = useState({ desde: "", hasta: "", tipo: "", estado: "", texto: "", subsidiaria: "", tm: "" });
+  const [f, setF] = useState({ desde: "", hasta: "", tipo: "", estado: "", texto: "", subsidiaria: "", tm: "", transp: "", fact: "" });
   const [rows, setRows] = useState([]);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
   const esAdmin = profile.rol === "admin";
+  const plata = ["admin", "logistica"].includes(profile.rol); // ven importes y cargan facturas
   const [listas, setListas] = useState([]);
+  const [tarifasL, setTarifasL] = useState({ tarifas: [], tarifarios: [] });
   const [tiposCarga, setTiposCarga] = useState([]);
   useEffect(() => {
     supabase.from("listas_contables").select("id, lista, nombre").eq("activo", true).order("nombre").then(({ data }) => setListas(data || []));
     supabase.from("tipos_carga").select("id, nombre").eq("activo", true).order("nombre").then(({ data }) => setTiposCarga(data || []));
+    if (profile.rol === "admin") Promise.all([
+      supabase.from("tarifas").select("id, nombre, modo, valor, activa, transportista:transportistas(nombre)").order("nombre"),
+      supabase.from("tarifarios").select("id, nombre, activo").order("vigente_desde", { ascending: false }),
+    ]).then(([a, b]) => setTarifasL({ tarifas: a.data || [], tarifarios: b.data || [] }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [sel, setSel] = useState(new Set());
   const [lote, setLote] = useState({});
@@ -148,10 +187,12 @@ function Movimientos({ profile }) {
   const conEstado = useMemo(() => rows.map((x) => ({ ...x, est: estadoMov(x), cam: camion(x) })), [rows]);
   const subsidiarias = [...new Set(rows.map((x) => x.subsidiaria).filter(Boolean))].sort();
   const tiposMov = [...new Set(rows.map((x) => x.tipo_movimiento).filter(Boolean))].sort();
+  const transportesL = [...new Set(conEstado.map((x) => x.cam.transporte).filter(Boolean))].sort();
   const faltan = (x) => !["cancelado", "desestimado"].includes(x.est) && (!x.tipo_movimiento || (x.k !== "r" && (!x.subsidiaria || !x.cuenta || !x.categoria || (x.tipo === "interno" && (!x.departamento || !x.clase)))));
   const visibles = conEstado.filter((x) =>
     (!f.faltan || faltan(x)) && (!f.tipo || x.tipo === f.tipo) && (!f.estado || x.est === f.estado) && (!f.tm || (f.tm === "__sin" ? !x.tipo_movimiento : x.tipo_movimiento === f.tm)) &&
     (!f.subsidiaria || (f.subsidiaria === "__sin" ? !x.subsidiaria : x.subsidiaria === f.subsidiaria)) &&
+    (!f.transp || x.cam.transporte === f.transp) && (!f.fact || factEstado(x) === f.fact) &&
     (!f.texto || [x.numero, x.origen, x.destino, x.clientes, x.cam.transporte, x.cam.chofer, x.cam.chasis, x.cam.acoplado, remitosTxt(x), x.cuenta, x.categoria, x.area, x.obs_mov, x.comentarios, x.tipo_movimiento, x.loc_origen, x.loc_destino, x.solicita, x.cpe].some((t) => norm(t).includes(norm(f.texto)))));
   const [agruparPor, setAgruparPor] = usePref("movAgrupar", "fecha");
   const pl = usePlegados("movPlegados");
@@ -176,7 +217,7 @@ function Movimientos({ profile }) {
 
   const exportar = () => {
     const filas = ordenados.map((x) => {
-      const r = filaPlanilla(x);
+      const r = filaPlanilla(x, plata);
       return { ...r, "Remito conformado": [(confEnt[x.pedido?.id] || []).length && "transporte", docsDe(x).some((c) => c.doc === "remito_conformado") && "admin"].filter(Boolean).join(" + ") || "", "CPE adjunta": docsDe(x).some((c) => c.doc === "cpe") ? "Sí" : "", "Área": x.area || "", Empresa: x.empresa === "ms" ? "MS Technologies" : x.empresa === "stine" ? "Stine Seed" : "" };
     });
     const ws = XLSX.utils.json_to_sheet(filas);
@@ -262,11 +303,22 @@ function Movimientos({ profile }) {
                 <option value="">Todas</option>{subsidiarias.map((s) => <option key={s} value={s}>{s}</option>)}<option value="__sin">Sin subsidiaria</option>
               </select>
             </div>
+            <div><label className={lab}>Transporte</label>
+              <select value={f.transp} onChange={(e) => setF({ ...f, transp: e.target.value })} className={`${inp} sm:max-w-[220px]`}>
+                <option value="">Todos</option>{transportesL.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+            {plata && <div><label className={lab}>Facturación</label>
+              <select value={f.fact} onChange={(e) => setF({ ...f, fact: e.target.value })} className={inp}>
+                <option value="">Todas</option>{Object.entries(FACT).map(([k, [t]]) => <option key={k} value={k}>{t} ({conEstado.filter((x) => factEstado(x) === k).length})</option>)}
+              </select>
+            </div>}
             <div className="col-span-2 flex-1 sm:min-w-[220px]"><label className={lab}>Buscar</label><input value={f.texto} onChange={(e) => setF({ ...f, texto: e.target.value })} placeholder="Orden, cliente, localidad, transporte, patente, remito, CPE…" className={`${inp} w-full`} /></div>
             <button onClick={() => setF({ ...f, faltan: !f.faltan })} className={`col-span-2 sm:col-span-1 text-[13px] px-3 py-1.5 rounded-md border ${f.faltan ? "bg-amber-500 border-amber-500 text-white" : "bg-white border-amber-400 text-amber-800"}`}>Falta completar ({nFaltan})</button>
           </div>
         </div>
 
+        {plata && sel.size > 0 && <LoteFactura elegidos={visibles.filter((x) => sel.has(x.id))} onListo={() => { setSel(new Set()); cargar(); }} setMsg={setMsg} />}
         {esAdmin && sel.size > 0 && (
           <div className="rounded-lg border border-sky-300 bg-sky-50 p-3 space-y-2">
             <div className="text-[13px] font-medium text-sky-900">Completar {sel.size} movimiento(s) juntos <span className="font-normal text-sky-800">· solo cambia lo que elijas</span></div>
@@ -299,19 +351,19 @@ function Movimientos({ profile }) {
         {cargando && <div className="text-sm text-stone-500">Cargando…</div>}
 
         {vista === "planilla" ? (
-          <Planilla filas={ordenados} onAbrir={setAbierto} esAdmin={esAdmin} sel={sel} alternar={alternar} />
+          <Planilla filas={ordenados} onAbrir={setAbierto} esAdmin={plata} plata={plata} sel={sel} alternar={alternar} />
         ) : (
           <>
             {visibles.length > 0 && <BarraGrupos por={agruparPor} setPor={setAgruparPor} grupos={grupos} pl={pl} />}
             <div className="rounded-lg border border-stone-200 bg-white overflow-hidden">
               <div className="hidden lg:grid grid-cols-[22px_84px_150px_minmax(0,1fr)_170px_190px_130px] gap-3 px-3 py-2 bg-stone-50 border-b border-stone-200 text-[11px] font-semibold uppercase tracking-wide text-stone-500 items-center">
-                <span>{esAdmin && <input type="checkbox" checked={todosSel} onChange={(e) => setSel(e.target.checked ? new Set(visibles.map((x) => x.id)) : new Set())} className="w-4 h-4 align-middle" title="Seleccionar todos los visibles" />}</span>
+                <span>{plata && <input type="checkbox" checked={todosSel} onChange={(e) => setSel(e.target.checked ? new Set(visibles.map((x) => x.id)) : new Set())} className="w-4 h-4 align-middle" title="Seleccionar todos los visibles" />}</span>
                 <span>Carga</span><span>Movimiento</span><span>Recorrido · mercadería</span><span>Transporte</span><span>Contables</span><span>Estado</span>
               </div>
               {grupos.map((g) => (
                 <div key={g.k}>
                   <CabeceraGrupo g={g} plegado={pl.plegados.has(g.k)} onClick={() => pl.alternar(g.k)} />
-                  {!pl.plegados.has(g.k) && g.xs.map((x) => <FilaLista key={x.id} x={x} hoyS={hoyS} esAdmin={esAdmin} sel={sel} alternar={alternar} onAbrir={setAbierto} faltan={faltan} conf={(confEnt[x.pedido?.id] || []).length > 0 || docsDe(x).some((c) => c.doc === "remito_conformado")} activo={abierto === x.id} />)}
+                  {!pl.plegados.has(g.k) && g.xs.map((x) => <FilaLista key={x.id} x={x} hoyS={hoyS} esAdmin={plata} sel={sel} alternar={alternar} onAbrir={setAbierto} faltan={faltan} conf={(confEnt[x.pedido?.id] || []).length > 0 || docsDe(x).some((c) => c.doc === "remito_conformado")} activo={abierto === x.id} />)}
                 </div>
               ))}
               {!cargando && !visibles.length && <div className="p-4 text-[13px] text-stone-500">No hay movimientos con esos filtros.</div>}
@@ -321,7 +373,7 @@ function Movimientos({ profile }) {
       </div>
 
       {actual && (
-        <Detalle key={actual.id} x={actual} profile={profile} esAdmin={esAdmin} onCerrar={() => setAbierto(null)} listas={listas} tiposCarga={tiposCarga}
+        <Detalle key={actual.id} x={actual} profile={profile} esAdmin={esAdmin} plata={plata} tarifasL={tarifasL} onCerrar={() => setAbierto(null)} listas={listas} tiposCarga={tiposCarga}
           guardar={guardar} guardando={guardando} confEnt={confEnt[actual.pedido?.id] || []} docs={docsDe(actual)} recargarDocs={recargarDocs} recargar={cargar} setMsg={setMsg} />
       )}
     </NavBar>
@@ -368,16 +420,18 @@ function FilaLista({ x, hoyS, esAdmin, sel, alternar, onAbrir, faltan, conf, act
         {falta && <span className="block text-[11px] text-amber-700">⚠ falta completar</span>}
         {(x.obs_mov || x.comentarios) && <span className="block text-[11px] text-sky-700 truncate" title={[x.comentarios, x.obs_mov].filter(Boolean).join(" · ")}>📝 {[x.comentarios, x.obs_mov].filter(Boolean).join(" · ")}</span>}
         {conf && <span className="block text-[11px] text-emerald-700">📎 remito conformado</span>}
+        {x.tarifa && (() => { const fe = factEstado(x); return fe && fe !== "na" ? <span className={`block text-[11px] ${FACT[fe][1]}`}>{x.tarifa.total != null ? pesos(x.tarifa.total) + " · " : ""}{FACT[fe][0]}</span> : null; })()}
       </span>
     </div>
   );
 }
 
 // Vista Planilla: columnas como el Excel, encabezado y primera columna fijos
-function Planilla({ filas, onAbrir, esAdmin, sel, alternar }) {
+function Planilla({ filas, onAbrir, esAdmin, plata, sel, alternar }) {
   const [max, setMax] = useState(300);
+  const COLS = plata ? [...COLS_PLANILLA, ...COLS_PLATA] : COLS_PLANILLA;
   if (!filas.length) return <div className="rounded-lg border border-stone-200 bg-white p-4 text-[13px] text-stone-500">No hay movimientos con esos filtros.</div>;
-  const ancho = 140 + (esAdmin ? 28 : 0) + COLS_PLANILLA.reduce((a, c) => a + c[1], 0);
+  const ancho = 140 + (esAdmin ? 28 : 0) + COLS.reduce((a, c) => a + c[1], 0);
   return (
     <div className="rounded-lg border border-stone-200 bg-white">
       <div className="overflow-auto max-h-[75vh]">
@@ -386,19 +440,19 @@ function Planilla({ filas, onAbrir, esAdmin, sel, alternar }) {
             <tr className="text-left text-[11px] text-stone-600">
               {esAdmin && <th className="sticky top-0 left-0 z-30 bg-stone-100 border-b border-stone-300" style={{ width: 28, minWidth: 28, maxWidth: 28 }} />}
               <th className="sticky top-0 z-30 bg-stone-100 border-b border-r border-stone-300 px-2 py-1.5 font-semibold" style={{ left: esAdmin ? 28 : 0, minWidth: 140 }}>Orden</th>
-              {COLS_PLANILLA.map(([c, w, der]) => <th key={c} className={`sticky top-0 z-20 bg-stone-100 border-b border-stone-300 px-2 py-1.5 font-semibold whitespace-nowrap ${der ? "text-right" : ""}`} style={{ minWidth: w }}>{c.trim()}</th>)}
+              {COLS.map(([c, w, der]) => <th key={c} className={`sticky top-0 z-20 bg-stone-100 border-b border-stone-300 px-2 py-1.5 font-semibold whitespace-nowrap ${der ? "text-right" : ""}`} style={{ minWidth: w }}>{c.trim()}</th>)}
             </tr>
           </thead>
           <tbody>
             {filas.slice(0, max).map((x) => {
-              const r = filaPlanilla(x);
+              const r = filaPlanilla(x, plata);
               return (
                 <tr key={x.id} onClick={() => onAbrir(x.id)} className="cursor-pointer hover:[&>td]:bg-emerald-50 [&>td]:bg-white">
                   {esAdmin && <td className="sticky left-0 z-10 border-b border-stone-100 text-center" style={{ width: 28, minWidth: 28, maxWidth: 28 }} onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(x.id)} onChange={() => alternar(x.id)} /></td>}
                   <td className="sticky z-10 border-b border-r border-stone-200 px-2 py-1 font-semibold whitespace-nowrap" style={{ left: esAdmin ? 28 : 0 }}>{x.numero}</td>
-                  {COLS_PLANILLA.map(([c, w, der]) => {
+                  {COLS.map(([c, w, der]) => {
                     const v = r[c];
-                    const txt = typeof v === "number" ? fmtNum(v) : v;
+                    const txt = c === "Desc tarifa %" && typeof v === "number" ? `${fmtNum(v * 100)} %` : typeof v === "number" ? fmtNum(Math.round(v * 100) / 100) : v;
                     const vacio = v === "" || v == null;
                     const falta = vacio && ["Tipo de movimiento", "Cuenta ", "Subsidiaria", "Categoria "].includes(c) && x.k !== "r";
                     return <td key={c} title={typeof v === "string" && v.length > 24 ? v : undefined} className={`border-b border-stone-100 px-2 py-1 whitespace-nowrap overflow-hidden text-ellipsis ${der ? "text-right tabular-nums" : ""} ${falta ? "!bg-amber-50" : ""}`} style={{ maxWidth: w + 40 }}>{c === "Estado" ? <span className={`rounded px-1 ${ESTADO[x.est][1]}`}>{txt}</span> : falta ? <span className="text-amber-700">—</span> : txt}</td>;
@@ -420,7 +474,7 @@ function D({ l, v, falta }) { return <div className="grid grid-cols-[130px_minma
 function Grupo({ t, children, nota }) { return <section className="space-y-1.5"><div className="text-[11px] font-semibold uppercase tracking-wide text-stone-500">{t}</div><div className="rounded-md border border-stone-200 bg-white p-3 grid grid-cols-2 gap-2.5">{children}</div>{nota && <div className="text-[11.5px] text-stone-500">{nota}</div>}</section>; }
 
 // Panel de detalle (y edición del Admin)
-function Detalle({ x, profile, esAdmin, onCerrar, listas, tiposCarga, guardar, guardando, confEnt, docs, recargarDocs, recargar, setMsg }) {
+function Detalle({ x, profile, esAdmin, plata, tarifasL, onCerrar, listas, tiposCarga, guardar, guardando, confEnt, docs, recargarDocs, recargar, setMsg }) {
   const [editando, setEditando] = useState(false);
   const [marcas, setMarcas] = useState([]);
   useEffect(() => {
@@ -450,7 +504,7 @@ function Detalle({ x, profile, esAdmin, onCerrar, listas, tiposCarga, guardar, g
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {editando ? (
-            <Editor x={x} listas={listas} tiposCarga={tiposCarga} guardar={guardar} guardando={guardando} onListo={() => setEditando(false)} />
+            <Editor x={x} listas={listas} tiposCarga={tiposCarga} tarifasL={tarifasL} guardar={guardar} guardando={guardando} onListo={() => setEditando(false)} />
           ) : (
             <>
               <Sec t="Viaje">
@@ -502,9 +556,12 @@ function Detalle({ x, profile, esAdmin, onCerrar, listas, tiposCarga, guardar, g
                 {x.observaciones && <D l="De la orden" v={x.observaciones} />}
                 {(x.mov_editado_at || x.datos_editado_at) && <div className="text-[11.5px] text-stone-400">Editado por {x.datos_editado_por || x.mov_editado_por} · {new Date(x.datos_editado_at || x.mov_editado_at).toLocaleString("es-AR")}</div>}
               </Sec>
-              <Sec t="Tarifa y facturación">
-                <div className="text-[12.5px] text-stone-500">Próxima etapa: tarifa, aforo, importe, N° de factura / nota de crédito y aprobación.</div>
-              </Sec>
+              {plata && x.tarifa && (
+                <Sec t="Tarifa y facturación">
+                  <TarifaDetalle x={x} esAdmin={esAdmin} onEditar={() => setEditando(true)} />
+                  <FacturaForm x={x} onListo={recargar} setMsg={setMsg} />
+                </Sec>
+              )}
               {x.k === "r" && esAdmin && <Sec t="N° de orden (remito suelto)"><OrdenSuelta x={x} onGuardado={recargar} setMsg={setMsg} /></Sec>}
             </>
           )}
@@ -514,8 +571,11 @@ function Detalle({ x, profile, esAdmin, onCerrar, listas, tiposCarga, guardar, g
   );
 }
 
-function Editor({ x, listas, tiposCarga, guardar, guardando, onListo }) {
+function Editor({ x, listas, tiposCarga, tarifasL = { tarifas: [], tarifarios: [] }, guardar, guardando, onListo }) {
+  const t = x.tarifa || {};
   const orig = {
+    tarifa_ref: t.auto ? "" : t.ref || "", km_fact: t.km_manual ? String(t.km ?? "") : "", aforo_tn: t.aforo_manual ? String(t.aforo ?? "").replace(".", ",") : "",
+    descuento_pct: t.descuento_manual ? String(t.descuento ?? "").replace(".", ",") : "", importe_extra: t.extra != null ? String(t.extra) : "",
     tipo_movimiento_id: x.tipo_movimiento_id || "", tipo_carga_id: x.tipo_carga_id || "", cultivo: x.cultivo_manual ? x.cultivo || "" : "", n_viaje: Number(x.n_viaje ?? 1) === 1 ? "1" : String(x.n_viaje).replace(".", ","),
     recorrido: x.recorrido || "", comentarios: x.comentarios || "", obs: x.obs_mov || "",
     subsidiaria_id: x.subsidiaria_id || "", cuenta_id: x.cuenta_id || "", categoria_id: x.categoria_id || "", departamento_id: x.departamento_id || "", clase_id: x.clase_id || "",
@@ -528,8 +588,8 @@ function Editor({ x, listas, tiposCarga, guardar, guardando, onListo }) {
   const guardarTodo = async () => {
     const cambios = {};
     for (const k of Object.keys(d)) {
-      if (suelto && !["tipo_movimiento_id", "tipo_carga_id", "cultivo", "n_viaje", "recorrido", "comentarios"].includes(k)) continue;
-      if (String(d[k] ?? "") !== String(orig[k] ?? "")) cambios[k] = ["km", "kg_descargados", "n_viaje"].includes(k) ? numAR(d[k]) : d[k];
+      if (suelto && !["tipo_movimiento_id", "tipo_carga_id", "cultivo", "n_viaje", "recorrido", "comentarios", "tarifa_ref", "km_fact", "aforo_tn", "descuento_pct", "importe_extra"].includes(k)) continue;
+      if (String(d[k] ?? "") !== String(orig[k] ?? "")) cambios[k] = ["km", "kg_descargados", "n_viaje", "km_fact", "aforo_tn", "descuento_pct", "importe_extra"].includes(k) ? numAR(d[k]) : d[k];
     }
     if (await guardar([x], cambios)) onListo();
   };
@@ -583,6 +643,30 @@ function Editor({ x, listas, tiposCarga, guardar, guardando, onListo }) {
           ))}
         </Grupo>
       )}
+      {x.tarifa && (
+        <Grupo t="Tarifa" nota="Vacío = lo que sale solo (acuerdo del transporte, km del recorrido, aforo = el mayor entre el del acuerdo y los kg enviados).">
+          <div className="col-span-2"><label className={lab}>Tarifa</label>
+            <select value={d.tarifa_ref} onChange={(e) => set("tarifa_ref", e.target.value)} className={inp}>
+              <option value="">{t.auto && t.nombre ? `Automática (${t.nombre})` : t.auto ? `Automática (${t.falta || "sin tarifa"})` : "Automática"}</option>
+              {(() => {
+                const propias = tarifasL.tarifas.filter((y) => y.transportista?.nombre && y.transportista.nombre === x.cam.transporte);
+                const otras = tarifasL.tarifas.filter((y) => !propias.includes(y));
+                const opt = (y) => <option key={y.id} value={`tarifa:${y.id}`}>{y.nombre} · {y.modo === "km" ? `$ ${fmtNum(y.valor)}/km` : `$ ${fmtNum(y.valor)} fijo`}{y.activa ? "" : " (inactiva)"}</option>;
+                return <>
+                  {propias.length > 0 && <optgroup label={`Tarifas de ${x.cam.transporte}`}>{propias.map(opt)}</optgroup>}
+                  <optgroup label="Tarifarios por km">{tarifasL.tarifarios.map((y) => <option key={y.id} value={`tarifario:${y.id}`}>{y.nombre}{y.activo ? "" : " (inactivo)"}</option>)}</optgroup>
+                  <optgroup label="Especiales"><option value="comparte">Comparte factura ($ 0)</option><option value="sin">Sin costo (N/A)</option></optgroup>
+                  {otras.length > 0 && <optgroup label="Otras tarifas">{otras.map(opt)}</optgroup>}
+                </>;
+              })()}
+            </select>
+          </div>
+          <div><label className={lab}>Km facturados</label><input value={d.km_fact} onChange={(e) => set("km_fact", e.target.value.replace(/[^\d.,]/g, ""))} inputMode="decimal" placeholder={t.km != null ? String(t.km) : "km"} className={inp} /></div>
+          <div><label className={lab}>Aforo (tn)</label><input value={d.aforo_tn} onChange={(e) => set("aforo_tn", e.target.value.replace(/[^\d.,]/g, ""))} inputMode="decimal" placeholder={t.aforo != null ? String(t.aforo).replace(".", ",") : "tn"} className={inp} /></div>
+          <div><label className={lab}>Descuento %</label><input value={d.descuento_pct} onChange={(e) => set("descuento_pct", e.target.value.replace(/[^\d.,-]/g, ""))} inputMode="decimal" placeholder={t.descuento != null ? String(t.descuento) : "0"} className={inp} /></div>
+          <div><label className={lab}>Importe extra $ (estadía, etc.)</label><input value={d.importe_extra} onChange={(e) => set("importe_extra", e.target.value.replace(/[^\d.,]/g, ""))} inputMode="decimal" placeholder="0" className={inp} /></div>
+        </Grupo>
+      )}
       <Grupo t="Notas">
         <div className="col-span-2"><label className={lab}>Comentarios (ej.: 181 BS CONSIGNACIÓN, OC traspaso)</label><input value={d.comentarios} onChange={(e) => set("comentarios", e.target.value)} className={inp} /></div>
         {!suelto && <div className="col-span-2"><label className={lab}>Observaciones (control)</label><textarea value={d.obs} onChange={(e) => set("obs", e.target.value)} rows={2} className={inp} /></div>}
@@ -626,6 +710,104 @@ function OrdenSuelta({ x, onGuardado, setMsg }) {
       )}
       <div className="text-[11.5px] text-stone-500">Los remitos con el mismo N° se juntan en una fila. Si el número es de una orden cargada en el sistema, pasan a esa orden. Vacío = sin orden. Ojo: los adjuntos y datos cargados quedan con el N° anterior.</div>
       <button disabled={guardando} onClick={guardar} className="px-3 py-1.5 rounded-md bg-emerald-700 text-white text-[13px] disabled:opacity-40">{guardando ? "Guardando…" : "Guardar"}</button>
+    </div>
+  );
+}
+
+// Estimado de la tarifa (solo lectura)
+function TarifaDetalle({ x, esAdmin, onEditar }) {
+  const t = x.tarifa;
+  const fila = (l, v) => <div className="grid grid-cols-[130px_minmax(0,1fr)] gap-2"><span className="text-stone-500">{l}</span><span>{v}</span></div>;
+  const calc = t.tipo === "tarifario"
+    ? `${pesos(t.valor)}/tn × ${fmtNum(t.aforo)} tn${t.extra ? ` + ${pesos(t.extra)}` : ""}`
+    : t.modo === "km" ? `${pesos(t.valor)}/km × ${fmtNum(t.km)} km${t.extra ? ` + ${pesos(t.extra)}` : ""}`
+    : t.modo === "fijo" ? `${pesos(t.valor)} fijo${t.extra ? ` + ${pesos(t.extra)}` : ""}` : t.extra ? pesos(t.extra) : "$ 0";
+  return (
+    <div className="space-y-1">
+      {fila("Tarifa", <>{t.nombre || <span className="text-red-700">{t.falta || "sin tarifa"}</span>}{t.auto && t.nombre ? <span className="text-stone-400"> (automática)</span> : null}</>)}
+      {t.tipo && fila("Km / aforo", `${t.km != null ? `${fmtNum(t.km)} km${t.km_manual ? " (a mano)" : ""}` : "— km"}${t.tipo === "tarifario" ? ` · ${t.aforo != null ? `${fmtNum(t.aforo)} tn${t.aforo_manual ? " (a mano)" : ""}` : "— tn"}` : ""}`)}
+      {t.subtotal != null && fila("Cálculo", `${calc}${t.descuento ? ` − ${fmtNum(t.descuento)} %` : ""}${Number(t.n) !== 1 ? ` × ${String(t.n).replace(".", ",")}` : ""}`)}
+      {t.falta && t.tipo && fila("Falta", <span className="text-red-700">{t.falta}</span>)}
+      {fila("Estimado", t.subtotal != null ? <b>{pesos(t.subtotal)} + IVA = {pesos(t.total)}</b> : "—")}
+      {t.fact?.estimado_fijo != null && Math.abs(Number(t.fact.estimado_fijo) - Number(t.total || 0)) >= 1 && fila("Estimado al aprobar", pesos(t.fact.estimado_fijo))}
+      {esAdmin && <button onClick={onEditar} className="text-[12.5px] text-sky-700 underline">Cambiar tarifa, km, aforo o descuento</button>}
+    </div>
+  );
+}
+
+// Factura del transporte (Logística y Admin): N° FC / NC, aprobación e importe facturado
+function FacturaForm({ x, onListo, setMsg }) {
+  const fa = x.tarifa?.fact || {};
+  const est = estimadoDe(x);
+  const [d, setD] = useState({ n_fc: fa.n_fc || "", n_nc: fa.n_nc || "", aprobacion: fa.aprobacion || "", facturado: fa.facturado != null ? String(fa.facturado).replace(".", ",") : "" });
+  const [guardando, setGuardando] = useState(false);
+  const num = (v) => (v === "" ? "" : String(v).replace(/\./g, "").replace(",", "."));
+  const dif = d.facturado !== "" && est != null ? Number(num(d.facturado)) - Number(est) : null;
+  const guardar = async (extra = {}) => {
+    const datos = { n_fc: d.n_fc, n_nc: d.n_nc, aprobacion: d.aprobacion, facturado: num(d.facturado), ...extra };
+    setGuardando(true);
+    const { error } = await supabase.rpc("facturar_movimientos", { p_items: [{ k: x.k, id: x.id, estimado: x.tarifa?.total ?? null }], p_datos: datos });
+    setGuardando(false);
+    if (error) return setMsg({ tipo: "error", texto: /facturar_movimientos/.test(error.message || "") ? "Falta correr migration_95.sql en Supabase." : friendlyError(error) });
+    setMsg({ tipo: "ok", texto: "Facturación guardada." });
+    onListo();
+  };
+  const inp = "border border-stone-300 rounded-md px-2.5 py-1.5 text-[13px] bg-white w-full";
+  const lab = "block text-[11.5px] text-stone-500 mb-0.5";
+  return (
+    <div className="mt-2 pt-2 border-t border-stone-100 space-y-2">
+      <div className="font-medium text-stone-700 text-[12.5px]">Factura del transporte</div>
+      <div className="grid grid-cols-2 gap-2">
+        <div><label className={lab}>N° factura</label><input value={d.n_fc} onChange={(e) => setD({ ...d, n_fc: e.target.value.toUpperCase() })} placeholder="A-2-20387" className={inp} /></div>
+        <div><label className={lab}>N° nota de crédito</label><input value={d.n_nc} onChange={(e) => setD({ ...d, n_nc: e.target.value.toUpperCase() })} className={inp} /></div>
+        <div><label className={lab}>Aprobación</label>
+          <select value={d.aprobacion} onChange={(e) => setD({ ...d, aprobacion: e.target.value })} className={inp}>
+            <option value="">—</option>{APROBACIONES.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+        </div>
+        <div><label className={lab}>Facturado $ (total con IVA)</label>
+          <div className="flex gap-1"><input value={d.facturado} onChange={(e) => setD({ ...d, facturado: e.target.value.replace(/[^\d.,]/g, "") })} inputMode="decimal" placeholder={est != null ? String(Math.round(est)) : ""} className={inp} />
+            {est != null && <button type="button" title="Igual al estimado" onClick={() => setD({ ...d, facturado: String(Math.round(est * 100) / 100).replace(".", ",") })} className="shrink-0 px-2 rounded-md border border-stone-300 text-[12px]">= est.</button>}</div>
+        </div>
+      </div>
+      {dif != null && <div className={`text-[12.5px] ${Math.abs(dif) < 1 ? "text-emerald-700" : "text-orange-700"}`}>{Math.abs(dif) < 1 ? "Coincide con el estimado." : `Diferencia con el estimado: ${dif > 0 ? "+" : "−"}${pesos(Math.abs(dif))} (facturó ${dif > 0 ? "de más" : "de menos"}).`}</div>}
+      <div className="flex flex-wrap gap-2">
+        <button disabled={guardando} onClick={() => guardar()} className="px-3 py-1.5 rounded-md bg-emerald-700 text-white text-[13px] disabled:opacity-50">{guardando ? "Guardando…" : "Guardar factura"}</button>
+        {fa.por && <span className="self-center text-[11.5px] text-stone-400">Última carga: {fa.por} · {new Date(fa.at).toLocaleString("es-AR")}</span>}
+      </div>
+      <div className="text-[11.5px] text-stone-500">Si el transporte facturó distinto: &quot;Ok&quot; y el importe facturado acepta la diferencia; &quot;Rechazada&quot; si se le devuelve la factura. Al aprobar, el estimado queda fijo como referencia.</div>
+    </div>
+  );
+}
+
+// Cargar la misma factura a varios movimientos (Logística y Admin)
+function LoteFactura({ elegidos, onListo, setMsg }) {
+  const [d, setD] = useState({ n_fc: "", aprobacion: "Ok", igual: true });
+  const [guardando, setGuardando] = useState(false);
+  const total = elegidos.reduce((a, x) => a + Number(x.tarifa?.total || 0), 0);
+  const sinTarifa = elegidos.filter((x) => x.tarifa?.total == null).length;
+  const guardar = async () => {
+    setGuardando(true);
+    const datos = { aprobacion: d.aprobacion, ...(d.n_fc ? { n_fc: d.n_fc } : {}), ...(d.igual ? { facturado: "estimado" } : {}) };
+    const { data, error } = await supabase.rpc("facturar_movimientos", { p_items: elegidos.map((x) => ({ k: x.k, id: x.id, estimado: x.tarifa?.total ?? null })), p_datos: datos });
+    setGuardando(false);
+    if (error) return setMsg({ tipo: "error", texto: /facturar_movimientos/.test(error.message || "") ? "Falta correr migration_95.sql en Supabase." : friendlyError(error) });
+    setMsg({ tipo: "ok", texto: `Factura cargada en ${data} movimiento(s).` });
+    onListo();
+  };
+  const inp = "border border-stone-300 rounded-md px-2.5 py-1.5 text-[13px] bg-white";
+  return (
+    <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 space-y-2">
+      <div className="text-[13px] font-medium text-emerald-900">Cargar factura a {elegidos.length} movimiento(s) · estimado total {pesos(total)}{sinTarifa ? <span className="font-normal text-orange-700"> · {sinTarifa} sin tarifa</span> : null}</div>
+      <div className="flex flex-wrap items-end gap-2 text-[13px]">
+        <div><label className="block text-[11.5px] text-stone-500 mb-0.5">N° factura</label><input value={d.n_fc} onChange={(e) => setD({ ...d, n_fc: e.target.value.toUpperCase() })} placeholder="A-2-20387" className={inp} /></div>
+        <div><label className="block text-[11.5px] text-stone-500 mb-0.5">Aprobación</label>
+          <select value={d.aprobacion} onChange={(e) => setD({ ...d, aprobacion: e.target.value })} className={inp}>{APROBACIONES.map((a) => <option key={a} value={a}>{a}</option>)}</select>
+        </div>
+        <label className="flex items-center gap-1.5 pb-1.5"><input type="checkbox" checked={d.igual} onChange={(e) => setD({ ...d, igual: e.target.checked })} /> Facturado = estimado de cada uno</label>
+        <button disabled={guardando} onClick={guardar} className="px-3 py-1.5 rounded-md bg-emerald-700 text-white disabled:opacity-50">{guardando ? "Guardando…" : "Aplicar"}</button>
+      </div>
+      <div className="text-[11.5px] text-stone-600">Si alguno vino con otro importe, abrilo y cargá el facturado a mano.</div>
     </div>
   );
 }

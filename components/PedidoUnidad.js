@@ -96,6 +96,9 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
       const tramo = claves.map(() => null);
       ref.forEach((i, k) => { if (k > 0) tramo[i] = r.tramos[k - 1]; });
       setKm({ tramo, total: r.tramos.reduce((a, b) => a + b, 0), estimado: r.estimado, tierra: r.tierra, osrm: r.fuente === "osrm", faltan, cargando: false });
+      // Km para la tarifa: se guarda solo si el viaje no tiene (Logística/Admin; para otros no hace nada)
+      const tot = r.tramos.reduce((a, b) => a + b, 0);
+      if (!soloLectura && orden.id && orden.km == null && !faltan && !r.estimado && tot > 0) supabase.rpc("fijar_km_auto", { p_k: "o", p_id: orden.id, p_km: tot }).then(() => {}, () => {});
       setRecorrido(linkRecorrido(pts));
     })();
     return () => { vivo = false; };

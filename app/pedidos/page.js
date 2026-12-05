@@ -419,7 +419,7 @@ function Pedidos({ profile }) {
             </ul>
           </details>
         )}
-        {abierto === pi.id && <RecorridoInterno pi={pi} onCerrar={() => setAbierto(null)} seguimiento={segVer(pi.pedido?.id)} />}
+        {abierto === pi.id && <RecorridoInterno pi={pi} onCerrar={() => setAbierto(null)} seguimiento={segVer(pi.pedido?.id)} guardarKm />}
       </div>
     );
   };

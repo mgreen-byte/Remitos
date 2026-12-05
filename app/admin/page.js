@@ -6,6 +6,7 @@ import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
 import CrudTable from "@/components/CrudTable";
 import ExportarTodo from "@/components/ExportarTodo";
+import AdminTarifas from "@/components/AdminTarifas";
 import { supabase } from "@/lib/supabaseClient";
 import { MODALIDADES, IVA_DEFAULT, EMPRESAS_DEFAULT, EMPRESAS_ETIQUETA } from "@/lib/fieldCoords";
 import { PROVINCIAS, fmtFecha, hoyISO, friendlyError, fmtMonto } from "@/lib/util";
@@ -24,6 +25,7 @@ const TABS = [
   ["tipos_carga", "Tipos de carga"],
   ["contables", "Listas contables"],
   ["reglas", "Reglas contables"],
+  ["tarifas", "Tarifas"],
   ["respaldo", "Respaldo"],
 ];
 
@@ -197,6 +199,7 @@ function AdminInner({ profile }) {
               ...["subsidiaria", "cuenta", "categoria"].map((k) => ({ key: `${k}_id`, label: { subsidiaria: "Subsidiaria", cuenta: "Cuenta", categoria: "Categoría" }[k], type: "select", nullable: true, options: listasC.filter((x) => x.lista === k).map((x) => ({ value: x.id, label: x.nombre })) })),
             ]} />
         )}
+        {tab === "tarifas" && <AdminTarifas />}
         {tab === "contables" && (
           <CrudTable key="contables" table="listas_contables" orderBy="nombre" canDelete importar={{ titulo: "Listas contables", clave: ["lista", "nombre"], ejemplo: [{ lista: "departamento", nombre: "LOGISTICA", activo: true }, { lista: "cuenta", nombre: "5.1.02 FLETES", activo: true }] }}
             help="Opciones de Departamento, Clase, Subsidiaria, Cuenta, Categoría (pedidos internos y Movimientos) y Tipo de movimiento (Movimientos). Cargá una fila por opción y elegí a qué lista pertenece."
