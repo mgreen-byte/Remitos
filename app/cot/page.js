@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
+import ArchivoArba from "@/components/ArchivoArba";
 import { supabase } from "@/lib/supabaseClient";
 import { fmtNum, fmtFecha, fmtMonto, friendlyError, cotAtrasado } from "@/lib/util";
 
@@ -68,6 +69,7 @@ function CotInner({ profile }) {
   const [guardando, setGuardando] = useState(false);
   const [msg, setMsg] = useState(null); // {tipo, texto}
   const [abierto, setAbierto] = useState(null);
+  const [arba, setArba] = useState(null); // { id, monto } vista previa del archivo ARBA
 
   const cargar = useCallback(async () => {
     if (sinPlanta) return setCargando(false);
@@ -295,6 +297,7 @@ function CotInner({ profile }) {
           </p>
         </div>
 
+        {arba && <ArchivoArba remitoId={arba.id} monto={arba.monto} onClose={() => setArba(null)} />}
         {msg && (
           <div className={`no-print text-[13.5px] rounded-lg border px-4 py-3 ${msg.tipo === "ok" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-200 text-red-700"}`}>{msg.texto}</div>
         )}
@@ -362,7 +365,10 @@ function CotInner({ profile }) {
                           </td>
                           <td data-label="Carga" className="px-2 py-1.5 text-right whitespace-nowrap">{unid(c.bb, c.bolsas)}</td>
                           <td data-label="Kg" className="px-2 py-1.5 text-right whitespace-nowrap">{fmtNum(c.kg)} kg</td>
-                          <td data-label="Monto" className="px-4 py-1.5 text-right whitespace-nowrap">{fmtMonto(c.monto)}</td>
+                          <td data-label="Monto" className="px-2 py-1.5 text-right whitespace-nowrap">{fmtMonto(c.monto)}</td>
+                          <td className="px-4 py-1.5 text-right whitespace-nowrap">
+                            <button onClick={(e) => { e.stopPropagation(); setArba({ id: r.remito_id, monto: c.monto }); }} className="text-[12px] text-sky-700 hover:underline" title="Vista previa del archivo para el COT automático de ARBA">Archivo ARBA</button>
+                          </td>
                         </tr>
                       );
                     })}
