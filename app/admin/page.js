@@ -7,6 +7,7 @@ import NavBar from "@/components/NavBar";
 import CrudTable from "@/components/CrudTable";
 import ExportarTodo from "@/components/ExportarTodo";
 import AdminTarifas from "@/components/AdminTarifas";
+import AdminLocalidades from "@/components/AdminLocalidades";
 import { supabase } from "@/lib/supabaseClient";
 import { MODALIDADES, IVA_DEFAULT, EMPRESAS_DEFAULT, EMPRESAS_ETIQUETA } from "@/lib/fieldCoords";
 import { PROVINCIAS, fmtFecha, hoyISO, friendlyError, fmtMonto } from "@/lib/util";
@@ -26,6 +27,7 @@ const TABS = [
   ["contables", "Listas contables"],
   ["reglas", "Reglas contables"],
   ["tarifas", "Tarifas"],
+  ["localidades", "Localidades"],
   ["respaldo", "Respaldo"],
 ];
 
@@ -83,6 +85,8 @@ function AdminInner({ profile }) {
               { key: "domicilio_fiscal", label: "Dirección fiscal (encabezado del remito PDF)", type: "text", placeholder: "Calle y N° | (CP) Localidad | Provincia" },
               { key: "gps", label: "Ubicación (link de Maps, QR de traslados)", type: "text", nullable: true, placeholder: "https://maps.app.goo.gl/… (opcional)" },
               { key: "provincia", label: "Provincia", type: "select", nullable: true, options: PROVINCIAS.map((p) => ({ value: p, label: p })) },
+              { key: "localidad", label: "Localidad (COT)", type: "text", upper: true, nullable: true, placeholder: "Ej.: RIO CUARTO" },
+              { key: "codigo_postal", label: "Código postal (COT)", type: "text", digits: 4, nullable: true, placeholder: "5800" },
               { key: "empresa", label: "Empresa (formulario)", type: "select", nullable: true, options: Object.entries(EMPRESAS_ETIQUETA).map(([value, label]) => ({ value, label })) },
               { key: "despacha", label: "Despacha", type: "select", options: [{ value: "ambos", label: "Soja y maíz" }, { value: "soja", label: "Solo soja" }, { value: "maiz", label: "Solo maíz" }] },
               { key: "activa", label: "Activa", type: "bool" },
@@ -200,6 +204,7 @@ function AdminInner({ profile }) {
             ]} />
         )}
         {tab === "tarifas" && <AdminTarifas />}
+        {tab === "localidades" && <AdminLocalidades />}
         {tab === "contables" && (
           <CrudTable key="contables" table="listas_contables" orderBy="nombre" canDelete importar={{ titulo: "Listas contables", clave: ["lista", "nombre"], ejemplo: [{ lista: "departamento", nombre: "LOGISTICA", activo: true }, { lista: "cuenta", nombre: "5.1.02 FLETES", activo: true }] }}
             help="Opciones de Departamento, Clase, Subsidiaria, Cuenta, Categoría (pedidos internos y Movimientos) y Tipo de movimiento (Movimientos). Cargá una fila por opción y elegí a qué lista pertenece."
