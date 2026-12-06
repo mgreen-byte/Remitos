@@ -297,7 +297,7 @@ function CotInner({ profile }) {
           </p>
         </div>
 
-        {arba && <ArchivoArba remitoId={arba.id} monto={arba.monto} onClose={() => setArba(null)} />}
+        {arba && <ArchivoArba remitoId={arba.id} puedePedir={["admin", "logistica", "operador"].includes(profile.rol)} onClose={() => setArba(null)} onListo={cargar} />}
         {msg && (
           <div className={`no-print text-[13.5px] rounded-lg border px-4 py-3 ${msg.tipo === "ok" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-200 text-red-700"}`}>{msg.texto}</div>
         )}

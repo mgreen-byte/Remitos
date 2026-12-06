@@ -1,76 +1,45 @@
 "use client";
 // Vista previa del archivo del COT automático de ARBA para un remito (no envía nada).
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
-import { armarCotArba } from "@/lib/cotArba";
+import { datosCotArba } from "@/lib/cotArbaDatos";
+import { confirmar } from "@/lib/confirmar";
 
-export default function ArchivoArba({ remitoId, monto, onClose }) {
+export default function ArchivoArba({ remitoId, puedePedir, onClose, onListo }) {
   const [res, setRes] = useState(null);
   const [error, setError] = useState("");
   const [verTxt, setVerTxt] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const { data: r, error: e1 } = await supabase.from("remitos").select("*").eq("id", remitoId).single();
-        if (e1) throw e1;
-        const ids = [r.planta_id, r.planta_destino_id].filter(Boolean);
-        const [{ data: pls }, { data: its }, { data: cfg }] = await Promise.all([
-          supabase.from("plantas").select("*").in("id", ids),
-          supabase.from("remito_items").select("orden, descripcion, cantidad, kg_unidad, kg_total, orden_linea_id, producto:productos(categoria, nombre)").eq("remito_id", remitoId).order("orden"),
-          supabase.from("configuracion").select("clave, valor").in("clave", ["empresas", "cot_arba"]),
-        ]);
-        const pl = (pls || []).find((p) => p.id === r.planta_id) || {};
-        const pd = (pls || []).find((p) => p.id === r.planta_destino_id);
-        const empresas = cfg?.find((c) => c.clave === "empresas")?.valor || {};
-        const empKey = String(r.serie || "").split("|")[0] || pl.empresa;
-        const lineaIds = [...new Set((its || []).map((i) => i.orden_linea_id).filter(Boolean))];
-        let linea = null;
-        if (lineaIds.length) {
-          const { data: ls } = await supabase.from("ordenes_carga_lineas").select("localidad, provincia, domicilio, entregar_en").in("id", lineaIds).limit(1);
-          linea = ls?.[0] || null;
-        }
-        const traslado = r.tipo === "traslado";
-        let destino;
-        if (traslado && pd) {
-          destino = { domicilio: pd.domicilio, localidad: pd.localidad || String(pd.nombre || "").split("|")[1], cp: pd.codigo_postal, provincia: pd.provincia };
-        } else {
-          const provincia = r.cliente_provincia || linea?.provincia || "";
-          let localidad = linea?.localidad || "", cp = "";
-          if (localidad) {
-            const { data } = await supabase.rpc("cp_buscar", { p_localidad: localidad, p_provincia: provincia });
-            cp = data || "";
-          }
-          if (!cp) {
-            const { data } = await supabase.rpc("cp_en_texto", { p_texto: [r.entregar_en, r.cliente_domicilio].filter(Boolean).join(" "), p_provincia: provincia });
-            if (data) { localidad = data.localidad; cp = data.cp; }
-          }
-          destino = { domicilio: r.cliente_domicilio || linea?.domicilio, localidad, cp, provincia };
-        }
-        const items = (its || []).map((i) => ({
-          categoria: i.producto?.categoria,
-          producto: i.producto?.nombre,
-          descripcion: i.descripcion,
-          kg: Number(i.kg_total ?? Number(i.cantidad) * Number(i.kg_unidad || 0)),
-        }));
-        setRes({
-          r,
-          ...armarCotArba({
-            remito: r,
-            items,
-            empresa: empresas[empKey],
-            origen: { domicilio: pl.domicilio, localidad: pl.localidad || String(pl.nombre || "").split("|")[1], cp: pl.codigo_postal, provincia: pl.provincia },
-            destino,
-            monto,
-            traslado,
-            cfg: cfg?.find((c) => c.clave === "cot_arba")?.valor,
-          }),
-        });
-      } catch (e) {
-        setError(/cp_buscar|cp_en_texto/.test(e?.message || "") ? "Falta correr migration_96.sql." : e?.message || "No se pudo armar el archivo.");
-      }
-    })();
-  }, [remitoId, monto]);
+  const [envios, setEnvios] = useState([]);
+  const [enviando, setEnviando] = useState(false);
+  const [resp, setResp] = useState(null);
+
+  const cargar = useCallback(async () => {
+    try {
+      setRes(await datosCotArba(supabase, remitoId));
+      const { data } = await supabase.from("cot_envios").select("id, created_at, ok, cot, errores, usuario_nombre, archivo_nombre, automatico").eq("remito_id", remitoId).order("created_at", { ascending: false }).limit(20);
+      setEnvios(data || []);
+    } catch (e) {
+      setError(/cp_buscar|cp_en_texto/.test(e?.message || "") ? "Falta correr migration_96.sql." : e?.message || "No se pudo armar el archivo.");
+    }
+  }, [remitoId]);
+  useEffect(() => { cargar(); }, [cargar]);
+
+  const pedir = async () => {
+    if (!(await confirmar(`¿Pedir el COT del remito ${res.r.punto_venta}-${res.r.numero} a ARBA? Es un pedido real.`, { aceptar: "Pedir COT" }))) return;
+    setEnviando(true); setResp(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const r = await fetch("/api/cot-arba", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${session?.access_token || ""}` }, body: JSON.stringify({ remito_id: remitoId }) });
+      const j = await r.json().catch(() => ({ error: "Respuesta inválida del servidor." }));
+      setResp(j);
+      if (j.ok) onListo?.();
+    } catch (e) {
+      setResp({ error: e.message });
+    }
+    setEnviando(false);
+    cargar();
+  };
 
   const bajar = () => {
     const blob = new Blob([res.contenido], { type: "text/plain" });
@@ -114,7 +83,15 @@ export default function ArchivoArba({ remitoId, monto, onClose }) {
                 ))}
               </tbody>
             </table>
+            {resp && (
+              <div className={`rounded p-2.5 border ${resp.ok ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-200 text-red-800"}`}>
+                {resp.ok ? <>ARBA dio el COT <b>{resp.cot}</b>. Ya quedó cargado en el remito.{resp.aviso ? ` ${resp.aviso}` : ""}</> : <><b>ARBA no dio el COT.</b> {resp.error || (resp.errores?.length ? "" : resp.mensaje)}</>}
+                {resp.faltan?.length > 0 && <ul className="list-disc ml-5 mt-1">{resp.faltan.map((x) => <li key={x}>{x}</li>)}</ul>}
+                {!resp.ok && resp.errores?.length > 0 && <ul className="list-disc ml-5 mt-1">{resp.errores.map((x, i) => <li key={i}>{x.codigo ? `(${x.codigo}) ` : ""}{x.descripcion}</li>)}</ul>}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
+              {puedePedir && !resp?.ok && <button disabled={enviando || res.faltan.length > 0} onClick={pedir} className="px-3 py-1.5 rounded-md bg-emerald-700 text-white disabled:opacity-50">{enviando ? "Pidiendo a ARBA…" : "Pedir COT a ARBA"}</button>}
               <button onClick={() => setVerTxt(!verTxt)} className="px-3 py-1.5 rounded-md border border-stone-300">{verTxt ? "Ocultar el archivo" : "Ver el archivo tal cual"}</button>
               <button onClick={bajar} className="px-3 py-1.5 rounded-md border border-stone-300">Descargar .txt</button>
             </div>
@@ -122,6 +99,17 @@ export default function ArchivoArba({ remitoId, monto, onClose }) {
               <div>
                 <div className="font-mono text-[11.5px] text-stone-500 mb-1">{res.nombre}</div>
                 <pre className="bg-stone-50 border border-stone-200 rounded p-2 text-[11.5px] overflow-x-auto whitespace-pre">{res.contenido}</pre>
+              </div>
+            )}
+            {envios.length > 0 && (
+              <div className="border-t border-stone-200 pt-2">
+                <div className="font-medium text-stone-700 mb-1">Pedidos a ARBA de este remito</div>
+                {envios.map((x) => (
+                  <div key={x.id} className="text-[12px] text-stone-600 py-0.5">
+                    {new Date(x.created_at).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })} · {x.usuario_nombre}{x.automatico ? " (al emitir)" : ""} ·{" "}
+                    {x.ok ? <b className="text-emerald-700">COT {x.cot}</b> : <span className="text-red-700">rechazado: {(x.errores || []).map((e) => e.descripcion).join(" · ") || "sin respuesta"}</span>}
+                  </div>
+                ))}
               </div>
             )}
           </>
