@@ -215,14 +215,18 @@ function GenerarInner({ profile }) {
     setLotesPlanta(pid);
   };
 
+  const pedidoSugerido = useRef(0); // descarta respuestas viejas si se cambió de planta mientras tanto
   const cargarSugerido = async (pv) => {
+    const yo = ++pedidoSugerido.current;
     setSugerido("");
     setTal(null);
     const { data: ai } = await supabase.rpc("info_autoimpresion", { p_planta: esAdmin ? plantaId || null : null });
+    if (yo !== pedidoSugerido.current) return;
     setAuto(ai || null);
     if (ai?.activo) return;
     if (!pv) return;
     const { data: sn } = await supabase.rpc("siguiente_numero", { p_planta: esAdmin ? plantaId || null : null });
+    if (yo !== pedidoSugerido.current) return;
     if (sn?.control) {
       setTal(sn);
       setSugerido(sn.numero || "");
@@ -230,6 +234,7 @@ function GenerarInner({ profile }) {
     }
     // El número es por empresa + punto de venta (dos empresas pueden tener el mismo PV)
     const { data } = await supabase.from("remitos").select("numero").eq("serie", `${planta?.empresa || "?"}|${pv}`).order("numero", { ascending: false }).limit(1);
+    if (yo !== pedidoSugerido.current) return;
     const ult = data?.[0]?.numero;
     setSugerido(ult ? String(Number(ult) + 1).padStart(8, "0") : "00000001");
   };
@@ -239,9 +244,11 @@ function GenerarInner({ profile }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plantaId]);
 
+  // Se recalcula también al cambiar de planta: dos plantas pueden tener el mismo PV (ej. 0012 de Stine y 0012 de MS)
   useEffect(() => {
     cargarSugerido(puntoVenta);
-  }, [puntoVenta]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [puntoVenta, planta?.id, planta?.empresa]);
 
   // Con el control de talonarios activo, el número se completa solo (se puede cambiar).
   useEffect(() => {
