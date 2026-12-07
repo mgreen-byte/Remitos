@@ -1,4 +1,5 @@
 "use client";
+import OpcionesTipoUnidad from "@/components/OpcionesTipoUnidad";
 // Pedidos de unidad (Admin y Logística): cada orden de carga activa a clientes se asigna a uno de los
 // transportes del portal, que la acepta (cargando chofer y patentes) o la rechaza.
 import { ListaConformesEntrega } from "@/components/ConformeEntrega";
@@ -20,7 +21,6 @@ import { fmtFecha, fmtNum, friendlyError, norm, urlBase } from "@/lib/util";
 import { estadoInterno, nombrePunto, lugarTexto, cargaTexto, horaTexto, correoSolicitante, correoPlantaInterno } from "@/lib/pedidosInternos";
 import { urlOutlookApp, urlOutlookWeb } from "@/lib/avisoOrden";
 import { PEDIDOS_DESDE, estadoPedido, resumenOrden } from "@/lib/pedidosPortal";
-import { TIPOS_UNIDAD } from "@/lib/pedidoUnidad";
 
 export default function PedidosPage() {
   return <AuthGuard roles={["admin", "logistica"]}>{(profile) => <Pedidos profile={profile} />}</AuthGuard>;
@@ -568,8 +568,7 @@ function Pedidos({ profile }) {
               className={`border rounded-md px-2 py-0.5 text-[12.5px] bg-white ${o.tipo_unidad ? "border-stone-300" : "border-amber-400 text-amber-800"}`}
             >
               <option value="">Unidad a definir…</option>
-              {TIPOS_UNIDAD.map((t) => <option key={t} value={t}>{t}</option>)}
-              {o.tipo_unidad && !TIPOS_UNIDAD.includes(o.tipo_unidad) && <option value={o.tipo_unidad}>{o.tipo_unidad}</option>}
+              <OpcionesTipoUnidad actual={o.tipo_unidad} />
             </select>
           ) : (
             <span className="text-stone-600">{o.tipo_unidad || "unidad a definir"}</span>

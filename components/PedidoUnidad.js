@@ -1,11 +1,12 @@
 "use client";
+import OpcionesTipoUnidad from "@/components/OpcionesTipoUnidad";
 
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { friendlyError, urlBase } from "@/lib/util";
 import { coordsDe, kmTramos, linkRecorrido, urlMaps } from "@/lib/rutas";
 import { lineasConDestino } from "@/lib/pedidosPortal";
-import { TIPOS_UNIDAD, armarPedido, textoPedido, descargarPedidoPdf, domPlanta, ordenarRecorrido, faltaCargar, resumenCarga } from "@/lib/pedidoUnidad";
+import { armarPedido, textoPedido, descargarPedidoPdf, domPlanta, ordenarRecorrido, faltaCargar, resumenCarga } from "@/lib/pedidoUnidad";
 import MarcaParada from "@/components/MarcaParada";
 
 const EMPRESA_NOMBRE = { ms: "MS Technologies", stine: "Stine Seed" };
@@ -164,8 +165,7 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
           <label className={lab}>Tipo de unidad</label>
           <select value={tipo} onChange={(e) => guardarTipo(e.target.value)} className={inp}>
             <option value="">A definir</option>
-            {tipo && !TIPOS_UNIDAD.includes(tipo) && <option value={tipo}>{tipo}</option>}
-            {TIPOS_UNIDAD.map((t) => <option key={t} value={t}>{t}</option>)}
+            <OpcionesTipoUnidad actual={tipo} />
           </select>
         </div>
         <div className="md:col-span-2">

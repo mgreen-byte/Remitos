@@ -1,4 +1,5 @@
 "use client";
+import OpcionesTipoUnidad from "@/components/OpcionesTipoUnidad";
 // Pedido de unidad de una orden (Admin y Logística): asignar / reasignar el transporte del portal, avisarle por Outlook,
 // marcar "Retira el cliente" y cargar la unidad en nombre del transporte. Se usa en Pedidos de unidad y dentro de la orden.
 import { useCallback, useEffect, useState } from "react";
@@ -9,7 +10,6 @@ import CompartirCamion from "@/components/CompartirCamion";
 import LinkChofer from "@/components/LinkChofer";
 import { listasTransporte } from "@/components/TransporteOrden";
 import { ccAvisos } from "@/components/AvisoOrden";
-import { TIPOS_UNIDAD } from "@/lib/pedidoUnidad";
 import { correoPedido, estadoPedido, tieneUnidad, textoRetira } from "@/lib/pedidosPortal";
 import { correoTransporteInterno } from "@/lib/pedidosInternos";
 import { urlOutlookApp, urlOutlookWeb } from "@/lib/avisoOrden";
@@ -276,8 +276,7 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
                     <label className="campo-etiqueta">Tipo de equipo</label>
                     <select value={unidad.tipo} onChange={(e) => setUnidad({ ...unidad, tipo: e.target.value })} className={inp}>
                       <option value="">Elegir…</option>
-                      {unidad.tipo && !TIPOS_UNIDAD.includes(unidad.tipo) && <option value={unidad.tipo}>{unidad.tipo}</option>}
-                      {TIPOS_UNIDAD.map((t) => <option key={t} value={t}>{t}</option>)}
+                      <OpcionesTipoUnidad actual={unidad.tipo} />
                     </select>
                   </div>
                 </div>

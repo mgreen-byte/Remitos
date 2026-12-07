@@ -1,4 +1,5 @@
 "use client";
+import OpcionesTipoUnidad from "@/components/OpcionesTipoUnidad";
 // Portal de transportistas: sus pedidos de unidad. Aceptan (o rechazan) y, cuando la tienen, cargan la unidad:
 // chofer, patentes y tipo de equipo (completa el camión de la orden).
 import SubirConformeEntrega from "@/components/ConformeEntrega";
@@ -14,7 +15,6 @@ import { nombrePunto, lugarTexto, cargaTexto, horaTexto, detalleParada } from "@
 import { supabase } from "@/lib/supabaseClient";
 import { confirmar } from "@/lib/confirmar";
 import { fmtFecha, fmtNum, friendlyError, fmtDocChofer } from "@/lib/util";
-import { TIPOS_UNIDAD } from "@/lib/pedidoUnidad";
 import { tieneUnidad, lineasConDestino } from "@/lib/pedidosPortal";
 import { agrupar, usePlegados, usePref, CabeceraGrupo, BarraGrupos } from "@/components/GruposPlegables";
 
@@ -355,8 +355,7 @@ function MisPedidos({ profile }) {
                         <label className="campo-etiqueta">Tipo de equipo</label>
                         <select value={f.tipo} onChange={(e) => setForm({ ...f, tipo: e.target.value })} className={inp}>
                           <option value="">Elegir…</option>
-                          {f.tipo && !TIPOS_UNIDAD.includes(f.tipo) && <option value={f.tipo}>{f.tipo}</option>}
-                          {TIPOS_UNIDAD.map((t) => <option key={t} value={t}>{t}</option>)}
+                          <OpcionesTipoUnidad actual={f.tipo} />
                         </select>
                       </div>
                     </div>

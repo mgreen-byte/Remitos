@@ -1,4 +1,5 @@
 "use client";
+import OpcionesTipoUnidad from "@/components/OpcionesTipoUnidad";
 // Nuevo pedido interno (o editar uno: ?id=). Solicitante (su área), Administración y Logística (eligen el área).
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -8,7 +9,6 @@ import BuscadorSelect from "@/components/BuscadorSelect";
 import { supabase } from "@/lib/supabaseClient";
 import { friendlyError, hoyISO, PROVINCIAS } from "@/lib/util";
 import { TIPOS_LUGAR, tipoLugarLabel } from "@/lib/pedidosInternos";
-import { TIPOS_UNIDAD } from "@/lib/pedidoUnidad";
 import { urlMaps } from "@/lib/rutas";
 
 export default function PedidoInternoPage() {
@@ -277,8 +277,7 @@ function Formulario({ profile }) {
             <div className="sm:col-span-2"><label className={lab}>Tipo de unidad *</label>
               <select value={f.tipo_unidad} onChange={(e) => setF({ ...f, tipo_unidad: e.target.value })} className={inp}>
                 <option value="">Elegir…</option>
-                {f.tipo_unidad && !TIPOS_UNIDAD.includes(f.tipo_unidad) && <option value={f.tipo_unidad}>{f.tipo_unidad}</option>}
-                {TIPOS_UNIDAD.map((t) => <option key={t} value={t}>{t}</option>)}
+                <OpcionesTipoUnidad actual={f.tipo_unidad} />
               </select>
             </div>
             {!editId && <div><label className={lab}>Cantidad de camiones</label><input type="number" min={1} max={30} value={f.camiones} onChange={(e) => setF({ ...f, camiones: e.target.value })} className={inp} /></div>}

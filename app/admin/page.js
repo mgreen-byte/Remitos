@@ -24,6 +24,7 @@ const TABS = [
   ["areas", "Áreas"],
   ["lugares", "Lugares"],
   ["tipos_carga", "Tipos de carga"],
+  ["tipos_unidad", "Tipos de unidad"],
   ["contables", "Listas contables"],
   ["reglas", "Reglas contables"],
   ["tarifas", "Tarifas"],
@@ -189,6 +190,12 @@ function AdminInner({ profile }) {
               { key: "horario", label: "Horario", type: "text", nullable: true },
               { key: "activo", label: "Activo", type: "bool" },
             ]} />
+        )}
+        {tab === "tipos_unidad" && (
+          <CrudTable key="tipos_unidad" table="tipos_unidad" orderBy="orden" canDelete buscador="Buscar tipo de unidad…"
+            help="Tipos de unidad que se eligen en Pedidos de unidad, pedidos internos, la carga de la unidad (Logística y portal) y el recorrido. Desactivá los que no se usan (los pedidos viejos los siguen mostrando). El Orden define cómo aparecen en la lista (de menor a mayor)."
+            nuevoDefault={{ orden: 999 }}
+            columns={[{ key: "nombre", label: "Tipo de unidad", type: "text" }, { key: "orden", label: "Orden", type: "number" }, { key: "activo", label: "Activo", type: "bool" }]} />
         )}
         {tab === "tipos_carga" && (
           <CrudTable key="tipos_carga" table="tipos_carga" orderBy="nombre" canDelete importar={{ titulo: "Tipos de carga", clave: ["nombre"], ejemplo: [{ nombre: "BOLSAS VACIAS", activo: true }, { nombre: "INSUMOS", activo: true }] }}
