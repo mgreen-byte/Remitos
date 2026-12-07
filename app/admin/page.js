@@ -197,11 +197,11 @@ function AdminInner({ profile }) {
         )}
         {tab === "reglas" && (
           <CrudTable key="reglas" table="reglas_contables" orderBy="empresa" canDelete
-            help="Para el listado de Movimientos: qué Subsidiaria, Cuenta y Categoría llevan las órdenes a clientes y los traslados, según la empresa de la planta (Stine / MS). Una fila por empresa y tipo. Los pedidos internos usan lo que se cargó en cada pedido. Las opciones salen de Listas contables."
+            help="Para el listado de Movimientos: qué Subsidiaria, Cuenta, Categoría, Departamento y Clase llevan las órdenes a clientes, los traslados y los remitos sueltos, según la empresa de la planta (Stine / MS). Una fila por empresa y tipo. Los pedidos internos usan lo que se cargó en cada pedido. Las opciones salen de Listas contables."
             columns={[
               { key: "empresa", label: "Empresa", type: "select", options: [{ value: "stine", label: "Stine Seed" }, { value: "ms", label: "MS Technologies" }] },
               { key: "tipo", label: "Tipo de movimiento", type: "select", options: [{ value: "cliente", label: "Orden a clientes" }, { value: "traslado", label: "Traslado" }] },
-              ...["subsidiaria", "cuenta", "categoria"].map((k) => ({ key: `${k}_id`, label: { subsidiaria: "Subsidiaria", cuenta: "Cuenta", categoria: "Categoría" }[k], type: "select", nullable: true, options: listasC.filter((x) => x.lista === k).map((x) => ({ value: x.id, label: x.nombre })) })),
+              ...["subsidiaria", "cuenta", "categoria", "departamento", "clase"].map((k) => ({ key: `${k}_id`, label: { subsidiaria: "Subsidiaria", cuenta: "Cuenta", categoria: "Categoría", departamento: "Departamento", clase: "Clase" }[k], type: "select", nullable: true, options: listasC.filter((x) => x.lista === k).map((x) => ({ value: x.id, label: x.nombre })) })),
             ]} />
         )}
         {tab === "tarifas" && <AdminTarifas />}
