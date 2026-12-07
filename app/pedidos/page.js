@@ -109,6 +109,40 @@ function Pedidos({ profile }) {
   }, []);
   useEffect(() => { cargar(); ccAvisos().then(setCc); }, [cargar]);
 
+  // Tipo de movimiento (para Movimientos): Admin lo puede dejar elegido al pedir la unidad
+  const [tiposMov, setTiposMov] = useState([]);
+  const [movTipo, setMovTipo] = useState({}); // "o:<id>" / "i:<id>" → tipo_movimiento_id
+  const cargarTiposMov = useCallback(async () => {
+    if (profile.rol !== "admin") return;
+    const [{ data: tl }, { data: md }] = await Promise.all([
+      supabase.from("listas_contables").select("id, nombre, activo").eq("lista", "tipo_movimiento").order("nombre"),
+      supabase.from("movimiento_datos").select("mov_k, mov_id, tipo_movimiento_id").in("mov_k", ["o", "i"]).not("tipo_movimiento_id", "is", null).limit(10000),
+    ]);
+    setTiposMov((tl || []).filter((x) => x.activo !== false));
+    setMovTipo(Object.fromEntries((md || []).map((x) => [`${x.mov_k}:${x.mov_id}`, x.tipo_movimiento_id])));
+  }, [profile.rol]);
+  useEffect(() => { cargarTiposMov(); }, [cargarTiposMov]);
+  const selTipoMov = (k, id) => {
+    if (profile.rol !== "admin" || !tiposMov.length) return null;
+    const v = movTipo[`${k}:${id}`] || "";
+    return (
+      <select
+        value={v}
+        onChange={async (e) => {
+          const nuevo = e.target.value;
+          const { error } = await supabase.rpc("editar_movimientos", { p_items: [{ k, id }], p_datos: { tipo_movimiento_id: nuevo } });
+          if (error) return setMsg({ tipo: "error", texto: friendlyError(error) });
+          setMovTipo((m) => ({ ...m, [`${k}:${id}`]: nuevo }));
+        }}
+        title="Tipo de movimiento (sale en Movimientos)"
+        className={`border rounded-md px-2 py-0.5 text-[12.5px] bg-white max-w-[260px] ${v ? "border-stone-300" : "border-stone-200 text-stone-500"}`}
+      >
+        <option value="">Tipo de movimiento: automático</option>
+        {tiposMov.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+      </select>
+    );
+  };
+
   const delPortal = transportes.filter((t) => t.portal);
   const nomT = (id) => transportes.find((t) => t.id === id)?.nombre || "";
 
@@ -307,6 +341,7 @@ function Pedidos({ profile }) {
           <span className="rounded px-1.5 py-0.5 bg-teal-100 text-teal-800 font-medium">Interno · {pi.area || "sin área"}</span>
           {pi.grupo_total > 1 && <span className="text-stone-500">camión {pi.grupo_n} de {pi.grupo_total}</span>}
           <span className="text-stone-600">{pi.tipo_unidad || "unidad a definir"}</span>
+          {selTipoMov("i", pi.id)}
           {pi.traspaso && <span className="rounded px-1.5 py-0.5 bg-stone-200 text-stone-700">Traspaso de stock</span>}
           <span className="text-stone-700">{cargaTexto(pi)}</span>
         </div>
@@ -539,6 +574,7 @@ function Pedidos({ profile }) {
           ) : (
             <span className="text-stone-600">{o.tipo_unidad || "unidad a definir"}</span>
           )}
+          {selTipoMov("o", o.id)}
           <span className="text-stone-700">{fmtNum(f.u)} u.{f.kg ? ` · ${fmtNum(Math.round(f.kg))} kg` : ""}</span>
         </div>
         <div className="text-[13px] text-stone-700"><span className="text-stone-500">Carga en:</span> {f.deps.join(" · ")} <span className="text-stone-400">→</span> <span className="text-stone-500">Destinos:</span> {f.dest.join(" · ")}</div>
