@@ -483,7 +483,7 @@ function Pedidos({ profile }) {
         sub: f.clientes.length ? f.clientes[0] + mas(f.clientes) : "",
         carga: `${fmtNum(f.u)} u.`, kg: f.kg ? `${fmtNum(Math.round(f.kg))} kg` : "",
         transp: nomT(p?.transportista_id) || o.transportista?.nombre || "", patente: o.chasis || "",
-        sinAvisar: p && p.estado === "asignado" && !p.avisado_at, unidad: o.tipo_unidad,
+        sinAvisar: p && p.estado === "asignado" && !p.avisado_at && !!transportes.find((t) => t.id === p.transportista_id)?.portal, unidad: o.tipo_unidad,
       };
     }
     const pi = x.pi;
@@ -493,7 +493,7 @@ function Pedidos({ profile }) {
       sub: [pi.area, pi.solicitante_nombre].filter(Boolean).join(" · "),
       carga: pi.tipo_carga || "—", kg: pi.kg ? `${fmtNum(pi.kg)} kg` : pi.bolsas ? `${fmtNum(pi.bolsas)} bolsas` : "",
       transp: nomT(pi.pedido?.transportista_id) || pi.transporte || "", patente: pi.chasis || "",
-      sinAvisar: pi.pedido && pi.pedido.estado === "asignado" && !pi.pedido.avisado_at, unidad: pi.tipo_unidad,
+      sinAvisar: pi.pedido && pi.pedido.estado === "asignado" && !pi.pedido.avisado_at && !!transportes.find((t) => t.id === pi.pedido.transportista_id)?.portal, unidad: pi.tipo_unidad,
     };
   };
   const fila = (x) => {

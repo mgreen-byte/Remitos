@@ -67,7 +67,9 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
   const transportes = transProp || transLocal;
   const cc = ccProp === undefined ? ccLocal : ccProp;
   const delPortal = transportes.filter((t) => t.portal);
-  const opciones = delPortal.length ? delPortal : transportes;
+  const sinPortal = transportes.filter((t) => !t.portal);
+  const conPortal = (id) => !!transportes.find((t) => t.id === id)?.portal;
+  const [abrirTras, setAbrirTras] = useState(false); // transporte sin portal: al asignar se abre la carga de la unidad
   const nomT = (id) => transportes.find((t) => t.id === id)?.nombre || "—";
   const est = interno ? (p?.entrega_at ? "finalizado" : p?.salida_at ? "en_ejecucion" : !p ? "sin" : p.estado === "aceptado" ? (tieneUnidad(p, orden) ? "aceptado" : "falta_unidad") : p.estado) : estadoPedido(orden, p);
   const listo = async (texto) => {
@@ -88,7 +90,11 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
     const t = elegido || (p && p.estado !== "rechazado" ? p.transportista_id : "");
     if (!t) return setMsg({ tipo: "error", texto: "Elegí el transporte." });
     const ok = interno ? await rpc("asignar_interno", { p_id: orden.id, p_transportista: t }) : await rpc("asignar_pedido", { p_orden: orden.id, p_transportista: t });
-    if (ok) { setElegido(""); listo(`Asignado a ${nomT(t)}. Avisale por Outlook.`); }
+    if (ok) {
+      setElegido("");
+      if (conPortal(t)) listo(`Asignado a ${nomT(t)}. Avisale por Outlook.`);
+      else { setAbrirTras(true); listo(`Asignado a ${nomT(t)} (sin portal): cargá la unidad y queda Programado.`); }
+    }
   };
   const quitar = async () => { if (interno ? await rpc("quitar_interno", { p_id: orden.id }) : await rpc("quitar_pedido", { p_orden: orden.id })) listo(); };
   const desestimar = async (v) => { if (await rpc("desestimar_pedidos", { p_ordenes: [orden.id], p_valor: v })) listo(); };
@@ -113,6 +119,10 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
     const l = await listasTransporte();
     setChoferes(l.choferes);
   };
+  useEffect(() => {
+    if (abrirTras && p && p.estado === "asignado") { setAbrirTras(false); abrirUnidad(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrirTras, p]);
   const elegirChofer = (id) => {
     const c = choferes.find((x) => x.id === id);
     if (c) setUnidad((u) => ({ ...u, nombre: c.nombre || "", doc: c.dni || "", tel: c.telefono || "", soloDni: /^\d{7,8}$/.test(c.dni || ""), chasis: pat(c.chasis) || u.chasis, acoplado: pat(c.acoplado) || u.acoplado }));
@@ -212,12 +222,23 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
                   <>
                     <select value={elegido || (p && p.estado === "asignado" ? p.transportista_id : "")} onChange={(e) => setElegido(e.target.value)} className="border border-stone-300 rounded-md px-2 py-1 text-[13px] bg-white">
                       <option value="">Elegir transporte…</option>
-                      {opciones.filter((t) => !(p?.estado === "rechazado" && t.id === p.transportista_id)).map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+                      {delPortal.length > 0 && sinPortal.length > 0 ? (
+                        <>
+                          <optgroup label="Con portal">
+                            {delPortal.filter((t) => !(p?.estado === "rechazado" && t.id === p.transportista_id)).map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+                          </optgroup>
+                          <optgroup label="Sin portal (cargás vos la unidad)">
+                            {sinPortal.filter((t) => !(p?.estado === "rechazado" && t.id === p.transportista_id)).map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+                          </optgroup>
+                        </>
+                      ) : (
+                        transportes.filter((t) => !(p?.estado === "rechazado" && t.id === p.transportista_id)).map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)
+                      )}
                     </select>
                     <button disabled={guardando} onClick={asignar} className={`${btn} bg-emerald-700 border-emerald-700 text-white disabled:opacity-60`}>{p ? "Reasignar" : "Asignar"}</button>
                   </>
                 )}
-                {p && p.estado !== "rechazado" && (
+                {p && p.estado !== "rechazado" && conPortal(p.transportista_id) && (
                   <>
                     <button onClick={() => avisar(false)} className={`${btn} ${p.avisado_at ? "bg-white border-stone-300 text-stone-700" : "bg-sky-700 border-sky-700 text-white"}`}>{p.avisado_at ? "Volver a avisar (Outlook)" : "Avisar por Outlook"}</button>
                     <button onClick={() => avisar(true)} className={`${btn} bg-white border-stone-300 text-stone-700`}>Outlook web</button>
