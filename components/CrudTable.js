@@ -193,6 +193,13 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
     return v === null || v === undefined || v === "" ? "—" : String(v);
   };
 
+  useEffect(() => {
+    if (!edit) return;
+    const esc = (e) => { if (e.key === "Escape") setEdit(null); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [edit]);
+
   const setField = (k, v) => setEdit((e) => ({ ...e, data: { ...e.data, [k]: v } }));
 
   return (
@@ -205,7 +212,7 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
           {busca && <button onClick={() => setBusca("")} className="text-[12px] text-stone-500 underline">Limpiar</button>}
         </div>
       )}
-      {msg && <div className="text-sm bg-red-50 border border-red-300 text-red-700 rounded p-2">{msg}</div>}
+      {msg && !edit && <div className="text-sm bg-red-50 border border-red-300 text-red-700 rounded p-2">{msg}</div>}
       {importarCatalogo && (importando ? (
         <ImportarCatalogo existentes={rows} onClose={() => setImportando(false)} onDone={cargar} />
       ) : (
@@ -247,28 +254,8 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
             {canAdd && (
               <tr className="border-t border-stone-100">
                 <td colSpan={columns.length + 1 + (multiDelete && canDelete ? 1 : 0)} className="p-2 pl-4">
-                  {edit && !edit.id ? null : (
-                    <button onClick={() => setEdit({ id: null, data: vacio() })} className="text-emerald-700 text-sm font-medium">
-                      + Agregar
-                    </button>
-                  )}
-                </td>
-              </tr>
-            )}
-            {edit && !edit.id && (
-              <tr className="border-t border-stone-100 bg-emerald-50">
-                {multiDelete && canDelete && <td />}
-                {columns.map((c) => (
-                  <td key={c.key} className="p-2 first:pl-4 align-top">
-                    {celda(c, edit.data, setField)}
-                  </td>
-                ))}
-                <td className="p-2 whitespace-nowrap">
-                  <button onClick={guardar} className="bg-emerald-700 text-white text-xs px-2 py-1 rounded mr-1">
-                    Guardar
-                  </button>
-                  <button onClick={() => setEdit(null)} className="text-xs text-stone-500">
-                    Cancelar
+                  <button onClick={() => { setMsg(""); setEdit({ id: null, data: vacio() }); }} className="text-emerald-700 text-sm font-medium">
+                    + Agregar
                   </button>
                 </td>
               </tr>
@@ -281,25 +268,8 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
               </tr>
             )}
             {ordenadas.map((r) =>
-              edit?.id === r.id ? (
-                <tr key={r.id} className="border-t border-stone-100 bg-amber-50">
-                  {multiDelete && canDelete && <td />}
-                  {columns.map((c) => (
-                    <td key={c.key} className="p-2 first:pl-4 align-top">
-                      {c.readOnlyOnEdit ? mostrar(c, r) : celda(c, edit.data, setField)}
-                    </td>
-                  ))}
-                  <td className="p-2 whitespace-nowrap">
-                    <button onClick={guardar} className="bg-emerald-700 text-white text-xs px-2 py-1 rounded mr-1">
-                      Guardar
-                    </button>
-                    <button onClick={() => setEdit(null)} className="text-xs text-stone-500">
-                      Cancelar
-                    </button>
-                  </td>
-                </tr>
-              ) : (
-                <tr key={r.id} className={`border-t border-stone-100 ${sel[r.id] ? "bg-red-50" : ""}`}>
+              (
+                <tr key={r.id} className={`border-t border-stone-100 ${sel[r.id] ? "bg-red-50" : ""} ${edit?.id === r.id ? "bg-amber-50" : ""}`}>
                   {multiDelete && canDelete && (
                     <td className="p-2 pl-4"><input type="checkbox" checked={!!sel[r.id]} onChange={(e) => setSel({ ...sel, [r.id]: e.target.checked })} /></td>
                   )}
@@ -309,7 +279,7 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
                     </td>
                   ))}
                   <td className="p-2 whitespace-nowrap text-right">
-                    <button onClick={() => setEdit({ id: r.id, data: { ...vacio(), ...r } })} className="text-xs text-emerald-700 hover:underline mr-2">
+                    <button onClick={() => { setMsg(""); setEdit({ id: r.id, data: { ...vacio(), ...r }, fila: r }); }} className="text-xs text-emerald-700 hover:underline mr-2">
                       Editar
                     </button>
                     {canDelete && (
@@ -324,6 +294,42 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
           </tbody>
         </table>
       </div>
+      {edit && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-start sm:items-center justify-center p-2 sm:p-6 overflow-y-auto" onMouseDown={(e) => { if (e.target === e.currentTarget) setEdit(null); }}>
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl p-4 sm:p-5" role="dialog" aria-modal="true">
+            <div className="flex items-start gap-3 mb-3">
+              <h3 className="text-[16px] font-semibold text-stone-800">
+                {edit.id ? "Editar" : "Agregar"}
+                {edit.id && edit.fila ? <span className="font-normal text-stone-500"> · {mostrar(columns[0], edit.fila)}</span> : null}
+              </h3>
+              <button onClick={() => setEdit(null)} className="ml-auto text-stone-500 text-lg leading-none" aria-label="Cerrar">✕</button>
+            </div>
+            {msg && <div className="mb-3 text-sm bg-red-50 border border-red-300 text-red-700 rounded p-2">{msg}</div>}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
+              {columns.map((c) => {
+                const ancho = c.ancho || ["multi", "list"].includes(c.type) || /domicilio|direcc|gps|ubicaci|correo|mail|observ|link|alias|descrip/i.test(`${c.key} ${c.label}`);
+                const soloVer = edit.id && c.readOnlyOnEdit;
+                if (c.type === "bool" && !soloVer)
+                  return (
+                    <label key={c.key} className={`flex items-center gap-2 text-[13px] text-stone-700 ${ancho ? "sm:col-span-2" : ""} sm:pt-5`}>
+                      {celda(c, edit.data, setField)} {c.label}
+                    </label>
+                  );
+                return (
+                  <div key={c.key} className={ancho ? "sm:col-span-2" : ""}>
+                    <div className="text-[12px] text-stone-500 mb-1">{c.label}</div>
+                    {soloVer ? <div className="text-[13.5px] text-stone-700 py-1.5">{mostrar(c, edit.fila || edit.data)}</div> : celda(c, edit.data, setField)}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex justify-end gap-2 mt-5">
+              <button onClick={() => setEdit(null)} className="px-3 py-1.5 rounded-md border border-stone-300 text-[13px]">Cancelar</button>
+              <button onClick={guardar} className="px-4 py-1.5 rounded-md bg-emerald-700 text-white text-[13px]">Guardar</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
