@@ -17,10 +17,7 @@ export const olvidarTiposUnidad = () => { cache = null; };
 export default function OpcionesTipoUnidad({ actual }) {
   const [lista, setLista] = useState(TIPOS_UNIDAD);
   useEffect(() => { let vivo = true; traer().then((l) => vivo && setLista(l)); return () => { vivo = false; }; }, []);
-  return (
-    <>
-      {actual && !lista.includes(actual) && <option value={actual}>{actual}</option>}
-      {lista.map((t) => <option key={t} value={t}>{t}</option>)}
-    </>
-  );
+  // Una sola lista con claves estables: así el valor elegido no se pierde cuando llega la lista del maestro
+  const opciones = actual && !lista.includes(actual) ? [actual, ...lista] : lista;
+  return opciones.map((t) => <option key={t} value={t}>{t}</option>);
 }

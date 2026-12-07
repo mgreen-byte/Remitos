@@ -40,6 +40,8 @@ function MisPedidos({ profile }) {
   const [misT, setMisT] = useState([]); // razones sociales del usuario
   useEffect(() => { supabase.rpc("mis_transportes").then(({ data }) => setMisT(data || [])); }, []);
   const eligeRS = misT.length > 1;
+  const [misChoferes, setMisChoferes] = useState([]); // choferes guardados de mis razones sociales
+  useEffect(() => { supabase.rpc("mis_choferes").then(({ data, error: e }) => { if (!e) setMisChoferes(data || []); }); }, []);
   const [orden, setOrden] = useState(() => { try { return localStorage.getItem("misPedidosOrden2") || "carga_desc"; } catch { return "carga_desc"; } });
 
   const cargar = useCallback(async () => {
@@ -342,6 +344,19 @@ function MisPedidos({ profile }) {
                   <div className="rounded-md border border-emerald-200 bg-emerald-50/50 p-3 space-y-2">
                     <div className="grid gap-2 sm:grid-cols-2">
                       {selRS(f)}
+                      {misChoferes.length > 0 && (() => {
+                        const propios = misChoferes.filter((c) => !f.rs || c.transportista_id === f.rs);
+                        const opc = propios.length ? propios : misChoferes;
+                        return (
+                          <div className="sm:col-span-2">
+                            <label className="campo-etiqueta">Elegir de mis choferes</label>
+                            <select value="" onChange={(e) => { const c = opc.find((y) => y.chofer_id === e.target.value); if (c) setForm({ ...f, nombre: c.nombre || "", doc: c.dni || "", soloDni: /^\d{7,8}$/.test(c.dni || ""), tel: c.telefono || "", chasis: c.chasis || f.chasis, acoplado: c.acoplado || f.acoplado, tipo: c.tipo_equipo || f.tipo }); }} className={inp}>
+                              <option value="">{f.nombre ? `Cambiar (ahora: ${f.nombre})…` : "Elegí un chofer guardado o completá abajo…"}</option>
+                              {opc.map((c) => <option key={`${c.transportista_id}:${c.chofer_id}`} value={c.chofer_id}>{c.nombre}{c.chasis ? ` · ${c.chasis}` : ""}{c.acoplado ? ` / ${c.acoplado}` : ""}</option>)}
+                            </select>
+                          </div>
+                        );
+                      })()}
                       <div><label className="campo-etiqueta">Chofer (nombre y apellido)</label><input value={f.nombre} onChange={(e) => setForm({ ...f, nombre: e.target.value.toUpperCase() })} className={inp} /></div>
                       <div>
                         <label className="campo-etiqueta">{f.soloDni ? "DNI del chofer" : "CUIL del chofer"}</label>

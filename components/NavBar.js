@@ -145,7 +145,7 @@ export default function NavBar({ profile, children }) {
   }, [profile, pathname]);
 
   const rol = profile?.rol;
-  const items = rol === "transportista" ? [["/mis-pedidos", "Mis pedidos", "pedidos"]] : rol === "solicitante" ? [["/solicitudes", "Mis pedidos", "pedidos"], ["/pedido-interno", "Nuevo pedido", "generar"]] : [
+  const items = rol === "transportista" ? [["/mis-pedidos", "Mis pedidos", "pedidos"], ["/mis-choferes", "Mis choferes", "choferes"]] : rol === "solicitante" ? [["/solicitudes", "Mis pedidos", "pedidos"], ["/pedido-interno", "Nuevo pedido", "generar"]] : [
     ...(rol === "admin" || rol === "consulta" || rol === "logistica" ? [["/inicio", "Inicio", "inicio"]] : []),
     ...(rol !== "consulta" && rol !== "logistica" ? [["/generar", "Nuevo remito", "generar"]] : []),
     ["/ordenes", "Órdenes de carga", "ordenes"],
