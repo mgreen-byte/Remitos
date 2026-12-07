@@ -20,6 +20,7 @@ import { fmtFecha, fmtNum, friendlyError, norm, urlBase } from "@/lib/util";
 import { estadoInterno, nombrePunto, lugarTexto, cargaTexto, horaTexto, correoSolicitante, correoPlantaInterno } from "@/lib/pedidosInternos";
 import { urlOutlookApp, urlOutlookWeb } from "@/lib/avisoOrden";
 import { PEDIDOS_DESDE, estadoPedido, resumenOrden } from "@/lib/pedidosPortal";
+import { TIPOS_UNIDAD } from "@/lib/pedidoUnidad";
 
 export default function PedidosPage() {
   return <AuthGuard roles={["admin", "logistica"]}>{(profile) => <Pedidos profile={profile} />}</AuthGuard>;
@@ -520,7 +521,24 @@ function Pedidos({ profile }) {
       <div className="space-y-2">
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12.5px]">
           <a href={`/ordenes?oc=${encodeURIComponent(o.numero)}`} className="text-sky-700 underline">Abrir la orden {o.numero}</a>
-          <span className="text-stone-600">{o.tipo_unidad || "unidad a definir"}</span>
+          {profile.rol === "admin" && f.estado !== "remitida" ? (
+            <select
+              value={o.tipo_unidad || ""}
+              onChange={async (e) => {
+                const { error } = await supabase.rpc("fijar_tipo_unidad", { p_orden: o.id, p_tipo: e.target.value });
+                if (error) setMsg({ tipo: "error", texto: friendlyError(error) });
+                else cargar();
+              }}
+              title="Tipo de unidad que se pide al transporte"
+              className={`border rounded-md px-2 py-0.5 text-[12.5px] bg-white ${o.tipo_unidad ? "border-stone-300" : "border-amber-400 text-amber-800"}`}
+            >
+              <option value="">Unidad a definir…</option>
+              {TIPOS_UNIDAD.map((t) => <option key={t} value={t}>{t}</option>)}
+              {o.tipo_unidad && !TIPOS_UNIDAD.includes(o.tipo_unidad) && <option value={o.tipo_unidad}>{o.tipo_unidad}</option>}
+            </select>
+          ) : (
+            <span className="text-stone-600">{o.tipo_unidad || "unidad a definir"}</span>
+          )}
           <span className="text-stone-700">{fmtNum(f.u)} u.{f.kg ? ` · ${fmtNum(Math.round(f.kg))} kg` : ""}</span>
         </div>
         <div className="text-[13px] text-stone-700"><span className="text-stone-500">Carga en:</span> {f.deps.join(" · ")} <span className="text-stone-400">→</span> <span className="text-stone-500">Destinos:</span> {f.dest.join(" · ")}</div>
