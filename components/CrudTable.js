@@ -200,7 +200,7 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
       {help && <div className="text-xs text-stone-500">{help}</div>}
       {buscador && (
         <div className="flex flex-wrap items-center gap-2">
-          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nombre, dirección, localidad, provincia…" className="border border-stone-300 rounded-md px-3 py-1.5 text-[13px] bg-white w-full sm:w-96" />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={typeof buscador === "string" ? buscador : "Buscar por nombre, dirección, localidad, provincia…"} className="border border-stone-300 rounded-md px-3 py-1.5 text-[13px] bg-white w-full sm:w-96" />
           {busca && <span className="text-[12px] text-stone-500">{ordenadas.length} de {rows.length}</span>}
           {busca && <button onClick={() => setBusca("")} className="text-[12px] text-stone-500 underline">Limpiar</button>}
         </div>

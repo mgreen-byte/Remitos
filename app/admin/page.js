@@ -146,6 +146,7 @@ function AdminInner({ profile }) {
         {tab === "destinatarios" && (
           <CrudTable
             key="destinatarios"
+            buscador="Buscar por nombre, CUIT, domicilio, provincia…"
             table="destinatarios"
             orderBy="nombre"
             canDelete
