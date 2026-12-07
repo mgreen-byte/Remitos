@@ -52,7 +52,10 @@ export default function ImportarTabla({ table, titulo, columns, clave = ["nombre
     setErrorArchivo(""); setResultado(null); setArchivo(f.name);
     try {
       const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
-      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "", raw: false });
+      const hoja = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: "", raw: false });
+      // Valores crudos: un número largo (teléfono, CUIT) en formato General se ve "3,46215E+12"; acá se toma completo
+      const crudas = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: "", raw: true });
       const hi = rows.findIndex((r) => r.some((x) => cols.some((c) => nh(x) === nh(etiqueta(c)) || nh(x) === nh(c.label))));
       if (hi < 0) throw new Error("No encuentro los títulos de las columnas. Usá la plantilla.");
       const idx = {};
@@ -63,8 +66,11 @@ export default function ImportarTabla({ table, titulo, columns, clave = ["nombre
       rows.slice(hi + 1).forEach((r, n) => {
         if (!r.some((x) => String(x).trim())) return;
         const d = {}; const errs = [];
+        const rc = crudas[hi + 1 + n] || [];
         cols.forEach((c) => {
-          const raw = idx[c.key] === undefined ? "" : String(r[idx[c.key]] ?? "").trim();
+          let raw = idx[c.key] === undefined ? "" : String(r[idx[c.key]] ?? "").trim();
+          const cr = idx[c.key] === undefined ? null : rc[idx[c.key]];
+          if (c.type !== "number" && typeof cr === "number" && Number.isInteger(cr) && /e\+?\d/i.test(raw)) raw = BigInt(Math.round(cr)).toString();
           if (c.type === "bool") { const k = nh(raw); d[c.key] = !raw ? true : SI.has(k) ? true : NO.has(k) ? false : (errs.push(`${etiqueta(c)}: “${raw}” (Sí o No)`), true); return; }
           if (c.type === "select") {
             if (!raw) { if (c.nullable) d[c.key] = null; else if (idx[c.key] === undefined) d[c.key] = c.options[0]?.value; else errs.push(`Falta ${etiqueta(c)}`); return; }
@@ -77,7 +83,7 @@ export default function ImportarTabla({ table, titulo, columns, clave = ["nombre
           if (!v && !c.nullable) { if (idx[c.key] !== undefined || clave.includes(c.key)) errs.push(`Falta ${etiqueta(c)}`); d[c.key] = ""; return; }
           d[c.key] = v || null;
         });
-        out.push({ fila: hi + n + 2, d, errs });
+        out.push({ fila: hi + n + 2, d, errs, presentes: cols.filter((c) => idx[c.key] !== undefined).map((c) => c.key) });
       });
       // Repetidos dentro del mismo Excel
       const vistos = new Set();
@@ -102,7 +108,9 @@ export default function ImportarTabla({ table, titulo, columns, clave = ["nombre
     }
     if (actualizar) {
       for (const x of repetidas) {
-        const { error } = await supabase.from(table).update(x.d).eq("id", yaEstan.get(claveDe(x.d)).id);
+        // Solo se actualizan las columnas que vienen en el Excel (las demás quedan como están)
+        const cambios = Object.fromEntries(Object.entries(x.d).filter(([k]) => x.presentes.includes(k)));
+        const { error } = await supabase.from(table).update(cambios).eq("id", yaEstan.get(claveDe(x.d)).id);
         if (error) { fallas.push(`Fila ${x.fila}: ${friendlyError(error)}`); continue; }
         act++;
       }
@@ -138,7 +146,7 @@ export default function ImportarTabla({ table, titulo, columns, clave = ["nombre
             {filas.length - ok.length > 0 && <span className="text-red-700"><b>{filas.length - ok.length}</b> con errores (no se importan)</span>}
           </div>
           {repetidas.length > 0 && (
-            <label className="flex items-center gap-2"><input type="checkbox" checked={actualizar} onChange={(e) => setActualizar(e.target.checked)} /> Actualizar los que ya existen con los datos del Excel (si no, se saltean)</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={actualizar} onChange={(e) => setActualizar(e.target.checked)} /> Actualizar los que ya existen con los datos del Excel (solo las columnas que trae el Excel; si no, se saltean)</label>
           )}
           <div className="max-h-80 overflow-auto rounded border border-stone-200 bg-white">
             <table className="w-full text-[12.5px]">
