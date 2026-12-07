@@ -69,7 +69,7 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
   const delPortal = transportes.filter((t) => t.portal);
   const sinPortal = transportes.filter((t) => !t.portal);
   const conPortal = (id) => !!transportes.find((t) => t.id === id)?.portal;
-  const [abrirTras, setAbrirTras] = useState(false); // transporte sin portal: al asignar se abre la carga de la unidad
+  const [asignadoA, setAsignadoA] = useState(""); // transporte sin portal recién asignado: se abre la carga de la unidad sin recargar la lista
   const nomT = (id) => transportes.find((t) => t.id === id)?.nombre || "—";
   const est = interno ? (p?.entrega_at ? "finalizado" : p?.salida_at ? "en_ejecucion" : !p ? "sin" : p.estado === "aceptado" ? (tieneUnidad(p, orden) ? "aceptado" : "falta_unidad") : p.estado) : estadoPedido(orden, p);
   const listo = async (texto) => {
@@ -93,7 +93,12 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
     if (ok) {
       setElegido("");
       if (conPortal(t)) listo(`Asignado a ${nomT(t)}. Avisale por Outlook.`);
-      else { setAbrirTras(true); listo(`Asignado a ${nomT(t)} (sin portal): cargá la unidad y queda Programado.`); }
+      else {
+        // Sin portal: se abre la carga de la unidad acá mismo; la lista se actualiza al guardar (o al cancelar)
+        setAsignadoA(t);
+        setMsg({ tipo: "ok", texto: `Asignado a ${nomT(t)} (sin portal): cargá la unidad y queda Programado.` });
+        abrirUnidad();
+      }
     }
   };
   const quitar = async () => { if (interno ? await rpc("quitar_interno", { p_id: orden.id }) : await rpc("quitar_pedido", { p_orden: orden.id })) listo(); };
@@ -119,10 +124,6 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
     const l = await listasTransporte();
     setChoferes(l.choferes);
   };
-  useEffect(() => {
-    if (abrirTras && p && p.estado === "asignado") { setAbrirTras(false); abrirUnidad(); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [abrirTras, p]);
   const elegirChofer = (id) => {
     const c = choferes.find((x) => x.id === id);
     if (c) setUnidad((u) => ({ ...u, nombre: c.nombre || "", doc: c.dni || "", tel: c.telefono || "", soloDni: /^\d{7,8}$/.test(c.dni || ""), chasis: pat(c.chasis) || u.chasis, acoplado: pat(c.acoplado) || u.acoplado }));
@@ -133,6 +134,7 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
     const args = { p_chofer_nombre: u.nombre, p_chofer_doc: u.doc, p_chasis: u.chasis, p_acoplado: u.acoplado, p_tipo_equipo: u.tipo, p_chofer_tel: u.tel || "" };
     if (interno ? await rpc("cargar_unidad_interno", { p_id: orden.id, ...args }) : await rpc("cargar_unidad_pedido", { p_orden: orden.id, ...args })) {
       setUnidad(null);
+      setAsignadoA("");
       listo(interno ? "Unidad cargada: el pedido quedó Programado." : "Unidad cargada: ya quedó como camión de la orden.");
     }
   };
@@ -253,7 +255,7 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
             )}
             {unidad && (
               <div className="rounded-md border border-emerald-200 bg-emerald-50/50 p-3 space-y-2">
-                <div className="text-[12.5px] text-stone-600">Cargás la unidad en nombre de <b>{nomT(p?.transportista_id)}</b>. {interno ? "El pedido queda Programado." : "Queda como camión de la orden (la planta igual puede cambiarlo al hacer el remito)."}</div>
+                <div className="text-[12.5px] text-stone-600">Cargás la unidad en nombre de <b>{nomT(asignadoA || p?.transportista_id)}</b>. {interno ? "El pedido queda Programado." : "Queda como camión de la orden (la planta igual puede cambiarlo al hacer el remito)."}</div>
                 {choferes.length > 0 && (
                   <div>
                     <label className="campo-etiqueta">Chofer ya cargado (opcional)</label>
@@ -281,7 +283,7 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
                 </div>
                 <div className="flex gap-2">
                   <button disabled={guardando} onClick={guardarUnidad} className="px-3 py-1.5 rounded-md bg-emerald-700 text-white text-[13px] font-medium disabled:opacity-60">{guardando ? "Guardando…" : "Guardar unidad"}</button>
-                  <button onClick={() => setUnidad(null)} className="px-3 py-1.5 text-[13px] text-stone-500">Cancelar</button>
+                  <button onClick={() => { setUnidad(null); if (asignadoA) { setAsignadoA(""); listo(); } }} className="px-3 py-1.5 text-[13px] text-stone-500">Cancelar</button>
                 </div>
               </div>
             )}
