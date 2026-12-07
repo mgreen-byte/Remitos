@@ -127,13 +127,15 @@ function GenerarInner({ profile }) {
   const [nuevoChofer, setNuevoChofer] = useState(null);
   const [errorChofer, setErrorChofer] = useState("");
   const [nuevoTransp, setNuevoTransp] = useState(null);
-  // La orden tiene tildado "Retira el cliente" (lo decide Logística): transporte = RETIRA CLIENTE, CUIT del cliente (COT)
+  // La orden tiene tildado "Retira el cliente" (lo decide Logística): aviso al depósito; se carga el transporte real
+  // (CUIT, chofer, patente, va al COT) y en las observaciones sale "RETIRA CLIENTE". En Movimientos el viaje va a tarifa $0.
   const [retiraCliente, setRetiraCliente] = useState(false);
   const [errorTransp, setErrorTransp] = useState("");
   const [destinoId, setDestinoId] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [emitido, setEmitido] = useState(null); // {id, pv, numero}
+  const [cotAuto, setCotAuto] = useState(null); // COT pedido a ARBA al emitir: { estado: pidiendo|ok|error, cot, msg }
   const [salidaOrden, setSalidaOrden] = useState(null); // traslado desde una orden: n° de salida (estimado antes de emitir, real después)
   const [abiertos, setAbiertos] = useState(["1"]); // secciones desplegadas
   const TODOS = ["1", "2", "3", "4", "5", "6"];
@@ -542,8 +544,6 @@ function GenerarInner({ profile }) {
     ordenCamion.current = o;
     if (o.retira_cliente) {
       setRetiraCliente(true);
-      setNuevoTransp(null);
-      setRemito((r) => ({ ...r, transportistaId: "", transportista: "RETIRA CLIENTE", transpCuit: r.cuit ? fmtCuit(r.cuit) : "", transpDomicilio: up(r.domicilio || "") }));
     }
     if (!o.transportista_id && !o.chofer_id && !o.chasis) return;
     const t = transportistas.find((x) => x.id === o.transportista_id);
@@ -725,6 +725,7 @@ function GenerarInner({ profile }) {
     setItems([itemVacio()]);
     setMostrarPreview(false);
     setEmitido(null);
+    setCotAuto(null);
     setError("");
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -758,6 +759,7 @@ function GenerarInner({ profile }) {
   };
 
   // ---------- emitir ----------
+  const obsFinal = retiraCliente && !/RETIRA CLIENTE/.test(remito.observaciones || "") ? ["RETIRA CLIENTE", remito.observaciones].filter(Boolean).join(" · ") : remito.observaciones;
   const datosHoja = {
     fecha: remito.fecha,
     destinatario: remito.destinatario,
@@ -766,9 +768,9 @@ function GenerarInner({ profile }) {
     iva: remito.iva,
     entregarEn: remito.entregarEn,
     gps: remito.gps,
-    transportista: retiraCliente ? "RETIRA CLIENTE" : remito.transportista,
-    transpCuit: retiraCliente ? remito.cuit : remito.transpCuit,
-    transpDomicilio: retiraCliente ? remito.domicilio : remito.transpDomicilio,
+    transportista: remito.transportista,
+    transpCuit: remito.transpCuit,
+    transpDomicilio: remito.transpDomicilio,
     chasis: remito.chasis,
     acoplado: remito.acoplado,
     chofer: remito.chofer,
@@ -776,7 +778,7 @@ function GenerarInner({ profile }) {
     items: itemsCalc.filter((i) => i.cant > 0).map((i) => ({ cantidad: i.cant, unidad: up(i.unidad), descripcion: i.desc, kgTotal: i.kgTotal > 0 ? i.kgTotal : null })),
     totalUnidades,
     totalKgs: remito.totalKgs,
-    observaciones: observacionesImpresas({ cot: remito.cot, observaciones: remito.observaciones }),
+    observaciones: observacionesImpresas({ cot: remito.cot, observaciones: obsFinal }),
     ordenCarga: ordenCargaImpresa(remito.ordenCarga, esTraslado ? salidaOrden : null),
   };
 
@@ -787,8 +789,8 @@ function GenerarInner({ profile }) {
     if (esTraslado && sinEmpresa) return "Tu planta no tiene empresa asignada (MS Technologies o Stine Seed). Pedile al administrador que la complete en Administración → Plantas.";
     if (esTraslado && !destinoId) return "Elegí la planta de destino del traslado.";
     if (!remito.destinatario.trim()) return "Falta el destinatario.";
-    if (retiraCliente && (!String(remito.chofer || "").trim() || !String(remito.choferDni || "").replace(/\D/g, "") || !String(remito.chasis || "").trim()))
-      return "Retira el cliente: igual cargá el chofer (nombre y CUIL/DNI) y la patente del chasis.";
+    if (retiraCliente && (!String(remito.transportista || "").trim() || String(remito.transpCuit || "").replace(/\D/g, "").length !== 11 || !String(remito.chofer || "").trim() || !String(remito.choferDni || "").replace(/\D/g, "") || !String(remito.chasis || "").trim()))
+      return "Retira el cliente: cargá el transporte con el que viene (nombre y CUIT), el chofer (nombre y CUIL/DNI) y la patente del chasis.";
     if (!remito.provincia) return esTraslado ? "La planta de destino no tiene provincia cargada. Pedile al administrador que la complete en Administración → Plantas." : "Elegí la provincia de destino.";
     if (esTraslado && modoPallets) {
       const llenos = rangosCalc.filter((r) => r.productoId || String(r.desde).trim() || String(r.hasta).trim());
@@ -856,17 +858,7 @@ function GenerarInner({ profile }) {
     // COT: misma regla que la pantalla COT (soja o maíz, origen o destino en provincia de Buenos Aires, sin CABA)
     const llevaGrano = itemsCalc.some((i) => i.cant > 0 && ["soja", "maiz"].includes(productoDe(i.productoId)?.categoria));
     const provBA = esBuenosAires(remito.provincia) || esBuenosAires(planta?.provincia);
-    if (llevaGrano && provBA && !String(remito.cot || "").trim()) {
-      const ok = await confirmar(
-        `Este remito requiere COT (${esBuenosAires(remito.provincia) ? "el destino es la provincia de Buenos Aires" : "la planta está en la provincia de Buenos Aires"}) y no cargaste ninguno.\n\n¿Lo emitís igual? Queda como COT pendiente y hay que cargarlo después en la pantalla COT, antes de que salga el camión.`,
-        { aceptar: "Emitir sin COT", cancelar: "Volver a cargar COT" }
-      );
-      if (!ok) {
-        setAbiertos((a) => (a.includes("3") ? a : [...a, "3"]));
-        setTimeout(() => { const el = document.getElementById("campo-cot"); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.focus(); } }, 150);
-        return;
-      }
-    }
+    const pedirCot = llevaGrano && provBA && !String(remito.cot || "").trim(); // se pide a ARBA solo, después de registrar
     if (esAdmin) {
       const porLinea = {};
       itemsCalc.filter((i) => i.ordenLineaId && i.cant > 0).forEach((i) => {
@@ -897,17 +889,17 @@ function GenerarInner({ profile }) {
       cliente_domicilio: remito.domicilio,
       cliente_iva: remito.iva,
       entregar_en: remito.entregarEn,
-      transportista_id: retiraCliente ? null : remito.transportistaId || null,
-      transportista_nombre: retiraCliente ? "RETIRA CLIENTE" : remito.transportista,
-      transportista_cuit: retiraCliente ? remito.cuit : remito.transpCuit,
-      transportista_domicilio: retiraCliente ? remito.domicilio : remito.transpDomicilio,
+      transportista_id: remito.transportistaId || null,
+      transportista_nombre: remito.transportista,
+      transportista_cuit: remito.transpCuit,
+      transportista_domicilio: remito.transpDomicilio,
       chofer_id: remito.choferId || null,
       chofer_nombre: remito.chofer,
       chofer_cuil: remito.choferDni,
       chasis: remito.chasis,
       acoplado: remito.acoplado,
       total_kgs: remito.totalKgs || null,
-      observaciones: remito.observaciones,
+      observaciones: obsFinal,
       cliente_provincia: remito.provincia,
       cot: remito.cot,
       orden_carga: remito.ordenCarga,
@@ -971,6 +963,26 @@ function GenerarInner({ profile }) {
       else supabase.rpc("pedidos_internos_para_remito").then(({ data: d2 }) => setPisRemitir(d2 || []));
     }
     setEmitido({ id: data, pv: pvEmitido, numero: numEmitido, pdf: modo === "pdf" });
+    // COT automático: se espera la respuesta de ARBA para que el COT salga impreso
+    let cotObtenido = "";
+    if (pedirCot && data) {
+      setCotAuto({ estado: "pidiendo" });
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const rr = await fetch("/api/cot-arba", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${session?.access_token || ""}` }, body: JSON.stringify({ remito_id: data, automatico: true }) });
+        const j = await rr.json().catch(() => ({ error: "Respuesta inválida del servidor." }));
+        if (j.ok && j.cot) {
+          cotObtenido = j.cot;
+          setRemito((r) => ({ ...r, cot: j.cot }));
+          setCotAuto({ estado: "ok", cot: j.cot });
+        } else {
+          const det = j.faltan?.length ? j.faltan.join(" ") : j.errores?.length ? j.errores.map((x) => x.descripcion).join(" · ") : j.error || j.mensaje || "";
+          setCotAuto({ estado: "error", msg: det });
+        }
+      } catch (e) {
+        setCotAuto({ estado: "error", msg: e.message });
+      }
+    } else setCotAuto(null);
     cargarLotes(plantaId);
     if (modoPallets) cargarPallets(plantaId || planta0?.id);
     cargarSugerido(puntoVenta);
@@ -982,7 +994,7 @@ function GenerarInner({ profile }) {
       return;
     }
     setMostrarPreview(true);
-    setTimeout(() => window.print(), 200);
+    setTimeout(() => window.print(), cotObtenido ? 400 : 200);
   };
 
   const bajarPdf = async (id) => {
@@ -1024,6 +1036,13 @@ function GenerarInner({ profile }) {
             <div>
               <div className="font-semibold text-emerald-800">Remito {emitido.pv}-{emitido.numero} registrado</div>
               <div className="text-[13px] text-emerald-700">{esTraslado ? "La mercadería quedó en tránsito hasta que la planta de destino confirme la recepción. " : "El stock ya fue descontado. "}Si no salió la impresión, podés reimprimir.</div>
+              {cotAuto?.estado === "pidiendo" && <div className="mt-1 text-[13px] text-sky-800">Pidiendo el COT a ARBA…</div>}
+              {cotAuto?.estado === "ok" && <div className="mt-1 text-[13px] text-emerald-800 font-medium">COT {cotAuto.cot} otorgado por ARBA y cargado en el remito.</div>}
+              {cotAuto?.estado === "error" && (
+                <div className="mt-2 text-[13px] text-red-800 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+                  <b>No se pudo obtener el COT de ARBA.</b> {cotAuto.msg} El remito quedó como <b>COT pendiente</b>: corregí lo que falte y pedilo de nuevo desde la pantalla <a href="/cot" className="underline">COT</a> (Archivo ARBA → Pedir COT a ARBA){emitido.pdf ? "" : ", y después reimprimí"}.
+                </div>
+              )}
             </div>
             <div className="flex gap-2">
               {emitido.pdf ? (
@@ -1311,25 +1330,20 @@ function GenerarInner({ profile }) {
               </div>
               {(esBuenosAires(remito.provincia) || esBuenosAires(planta?.provincia)) && (
                 <div className="md:col-span-3 text-[12.5px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
-                  {esBuenosAires(remito.provincia) ? "El destino es la provincia de Buenos Aires" : "Tu planta está en la provincia de Buenos Aires"}: si lleva soja, este remito va a necesitar COT.
-                  Si todavía no lo tenés, dejá el casillero vacío: el remito se emite igual y queda como <b>COT pendiente</b>. Cuando armes el COT del camión lo cargás en la pantalla <b>COT</b> y se asigna a todos los remitos juntos.
+                  {esBuenosAires(remito.provincia) ? "El destino es la provincia de Buenos Aires" : "Tu planta está en la provincia de Buenos Aires"}: si lleva soja o maíz, este remito necesita COT.
+                  Dejá el casillero vacío y <b>la plataforma lo pide a ARBA al emitir</b> (sale impreso). Si ARBA no responde o falta algún dato, el remito se emite igual, queda como <b>COT pendiente</b> y se pide de nuevo desde la pantalla <b>COT</b>. Completalo a mano solo si ya sacaste el COT por otro lado.
                 </div>
               )}
             </div>
           </Paso>
 
           <Paso n="4" {...P("4")} resumen={[remito.transportista, remito.chofer, remito.chasis].filter(Boolean).join(" · ")} titulo="Transporte" ayuda="Elegí de la lista o cargá los datos a mano. Los choferes nuevos quedan guardados para todos.">
+            {retiraCliente && (
+              <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-[13px] text-amber-900">
+                <b>RETIRA EL CLIENTE</b> (lo marcó Logística en la orden). Cargá el transporte con el que viene a retirar: nombre y CUIT (va al COT), chofer y patente. En el remito sale &quot;RETIRA CLIENTE&quot; en las observaciones.
+              </div>
+            )}
             <div className="grid gap-8 md:grid-cols-2">
-              {retiraCliente ? (
-                <div className="space-y-2">
-                  <label className={lab}>Transportista</label>
-                  <div className="rounded-lg border border-stone-300 bg-stone-50 p-3 text-[13px] space-y-1">
-                    <div className="font-semibold text-stone-800">RETIRA CLIENTE</div>
-                    <div className="text-stone-600">Logística marcó en la orden que retira el cliente: no se elige transporte. Para la COT va como transportista el cliente (CUIT {remito.cuit ? fmtCuit(remito.cuit) : "—"}).</div>
-                    <div className="text-stone-600">Cargá igual el <b>chofer</b> y la <b>patente</b>.</div>
-                  </div>
-                </div>
-              ) : (
               <div className="space-y-3">
                 <div>
                   <label className={lab}>Transportista</label>
@@ -1379,7 +1393,6 @@ function GenerarInner({ profile }) {
                   </div>
                 )}
               </div>
-              )}
 
               <div className="space-y-3">
                 <div>
