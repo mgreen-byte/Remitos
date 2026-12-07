@@ -144,6 +144,7 @@ function GenerarInner({ profile }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [emitido, setEmitido] = useState(null); // {id, pv, numero}
+  const [transpAtajo, setTranspAtajo] = useState(""); // Retira el cliente: "" | "chofer" (transporte = chofer) | "cliente" (transporte = el cliente)
   const [cotAuto, setCotAuto] = useState(null); // COT pedido a ARBA al emitir: { estado: pidiendo|ok|error, cot, msg }
   const [salidaOrden, setSalidaOrden] = useState(null); // traslado desde una orden: n° de salida (estimado antes de emitir, real después)
   const [abiertos, setAbiertos] = useState(["1"]); // secciones desplegadas
@@ -735,6 +736,7 @@ function GenerarInner({ profile }) {
     setMostrarPreview(false);
     setEmitido(null);
     setCotAuto(null);
+    setTranspAtajo("");
     setError("");
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -767,6 +769,21 @@ function GenerarInner({ profile }) {
     }));
   };
 
+  // Retira el cliente: el transporte se completa solo con el chofer o con el cliente (y se mantiene al día si cambian)
+  useEffect(() => {
+    if (!retiraCliente) { if (transpAtajo) setTranspAtajo(""); return; }
+    if (!transpAtajo) return;
+    setRemito((r) => {
+      const dig = (v) => String(v || "").replace(/\D/g, "");
+      const n = transpAtajo === "chofer"
+        ? { transportista: up(r.chofer || ""), transpCuit: dig(r.choferDni).length === 11 ? fmtCuit(dig(r.choferDni)) : "", transpDomicilio: "" }
+        : { transportista: up(r.destinatario || ""), transpCuit: r.cuit ? fmtCuit(dig(r.cuit)) : "", transpDomicilio: up(r.domicilio || "") };
+      if (!r.transportistaId && r.transportista === n.transportista && r.transpCuit === n.transpCuit && r.transpDomicilio === n.transpDomicilio) return r;
+      return { ...r, transportistaId: "", ...n };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retiraCliente, transpAtajo, remito.chofer, remito.choferDni, remito.destinatario, remito.cuit, remito.domicilio]);
+
   // ---------- emitir ----------
   const obsFinal = retiraCliente && !/RETIRA CLIENTE/.test(remito.observaciones || "") ? ["RETIRA CLIENTE", remito.observaciones].filter(Boolean).join(" · ") : remito.observaciones;
   const datosHoja = {
@@ -798,6 +815,8 @@ function GenerarInner({ profile }) {
     if (esTraslado && sinEmpresa) return "Tu planta no tiene empresa asignada (MS Technologies o Stine Seed). Pedile al administrador que la complete en Administración → Plantas.";
     if (esTraslado && !destinoId) return "Elegí la planta de destino del traslado.";
     if (!remito.destinatario.trim()) return "Falta el destinatario.";
+    if (retiraCliente && transpAtajo === "chofer" && String(remito.choferDni || "").replace(/\D/g, "").length !== 11)
+      return "Retira el cliente: el transporte es el chofer, pero el chofer tiene solo DNI. Para el COT hace falta el CUIL (11 dígitos): cargalo en el chofer, o marcá que el transporte es el cliente.";
     if (retiraCliente && (!String(remito.transportista || "").trim() || String(remito.transpCuit || "").replace(/\D/g, "").length !== 11 || !String(remito.chofer || "").trim() || !String(remito.choferDni || "").replace(/\D/g, "") || !String(remito.chasis || "").trim()))
       return "Retira el cliente: cargá el transporte con el que viene (nombre y CUIT), el chofer (nombre y CUIL/DNI) y la patente del chasis.";
     if (!remito.provincia) return esTraslado ? "La planta de destino no tiene provincia cargada. Pedile al administrador que la complete en Administración → Plantas." : "Elegí la provincia de destino.";
@@ -1356,9 +1375,29 @@ function GenerarInner({ profile }) {
             {retiraCliente && (
               <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-[13px] text-amber-900">
                 <b>RETIRA EL CLIENTE</b> (lo marcó Logística en la orden). Cargá el transporte con el que viene a retirar: nombre y CUIT (va al COT), chofer y patente. En el remito sale &quot;RETIRA CLIENTE&quot; en las observaciones.
+                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={transpAtajo === "chofer"} onChange={(e) => { setNuevoTransp(null); setTranspAtajo(e.target.checked ? "chofer" : ""); }} />
+                    El transporte es el mismo chofer
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={transpAtajo === "cliente"} onChange={(e) => { setNuevoTransp(null); setTranspAtajo(e.target.checked ? "cliente" : ""); }} />
+                    El transporte es el cliente (camión propio)
+                  </label>
+                </div>
               </div>
             )}
             <div className="grid gap-8 md:grid-cols-2">
+              {transpAtajo ? (
+                <div className="space-y-1">
+                  <label className={lab}>Transportista</label>
+                  <div className="rounded-md border border-stone-200 bg-stone-50 px-3 py-2 text-[13px]">
+                    <div className="font-medium">{remito.transportista || (transpAtajo === "chofer" ? "Cargá el chofer →" : "Falta el destinatario")}</div>
+                    <div className="text-stone-500">CUIT {remito.transpCuit || (transpAtajo === "chofer" ? "— (el chofer necesita CUIL)" : "—")}{remito.transpDomicilio ? ` · ${remito.transpDomicilio}` : ""}</div>
+                    <div className="text-[12px] text-stone-400 mt-0.5">{transpAtajo === "chofer" ? "Se completa con el nombre y el CUIL del chofer." : "Se completa con la razón social, CUIT y domicilio del cliente."}</div>
+                  </div>
+                </div>
+              ) : (
               <div className="space-y-3">
                 <div>
                   <label className={lab}>Transportista</label>
@@ -1408,6 +1447,7 @@ function GenerarInner({ profile }) {
                   </div>
                 )}
               </div>
+              )}
 
               <div className="space-y-3">
                 <div>
