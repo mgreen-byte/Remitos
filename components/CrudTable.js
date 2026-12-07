@@ -11,7 +11,7 @@ const inputCls = "border border-stone-300 rounded px-2 py-1 text-sm w-full";
 
 // Tabla editable genérica.
 // columns: [{key, label, type: text|number|select|bool|multi|list, options, upper, width, placeholder}]
-export default function CrudTable({ table, columns, orderBy = "created_at", canAdd = true, canDelete = false, nuevoDefault = {}, select = "*", help, importarCatalogo = false, multiDelete = false, deleteRpc = null, importar = null }) {
+export default function CrudTable({ table, columns, orderBy = "created_at", canAdd = true, canDelete = false, nuevoDefault = {}, select = "*", help, importarCatalogo = false, multiDelete = false, deleteRpc = null, importar = null, buscador = false }) {
   const [rows, setRows] = useState([]);
   const [edit, setEdit] = useState(null); // {id|null, data}
   const [msg, setMsg] = useState("");
@@ -19,6 +19,7 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
   const [importando, setImportando] = useState(false);
   const [sel, setSel] = useState({}); // ids tildados para eliminar en bloque
   const [orden, setOrden] = useState(null); // {key, dir}: orden elegido tocando el título de una columna
+  const [busca, setBusca] = useState(""); // buscador (prop buscador): busca en todas las columnas, sin tildes
 
   const valorOrden = (r, c) => {
     const v = r[c.key];
@@ -27,9 +28,17 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
     if (typeof v === "boolean") return v ? "1" : "0";
     return v ?? "";
   };
-  const ordenadas = !orden
+  const sinTildes = (t) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const palabras = sinTildes(busca).split(/\s+/).filter(Boolean);
+  const filtradas = !palabras.length
     ? rows
-    : [...rows].sort((a, b) => {
+    : rows.filter((r) => {
+        const t = sinTildes(columns.map((c) => valorOrden(r, c)).join(" "));
+        return palabras.every((w) => t.includes(w));
+      });
+  const ordenadas = !orden
+    ? filtradas
+    : [...filtradas].sort((a, b) => {
         const c = columns.find((x) => x.key === orden.key);
         const va = valorOrden(a, c);
         const vb = valorOrden(b, c);
@@ -189,6 +198,13 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
   return (
     <div className="space-y-3">
       {help && <div className="text-xs text-stone-500">{help}</div>}
+      {buscador && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nombre, dirección, localidad, provincia…" className="border border-stone-300 rounded-md px-3 py-1.5 text-[13px] bg-white w-full sm:w-96" />
+          {busca && <span className="text-[12px] text-stone-500">{ordenadas.length} de {rows.length}</span>}
+          {busca && <button onClick={() => setBusca("")} className="text-[12px] text-stone-500 underline">Limpiar</button>}
+        </div>
+      )}
       {msg && <div className="text-sm bg-red-50 border border-red-300 text-red-700 rounded p-2">{msg}</div>}
       {importarCatalogo && (importando ? (
         <ImportarCatalogo existentes={rows} onClose={() => setImportando(false)} onDone={cargar} />

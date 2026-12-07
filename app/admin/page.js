@@ -174,7 +174,7 @@ function AdminInner({ profile }) {
             columns={[{ key: "nombre", label: "Área", type: "text", upper: true }, { key: "activa", label: "Activa", type: "bool" }]} />
         )}
         {tab === "lugares" && (
-          <CrudTable key="lugares" table="lugares" orderBy="nombre" canDelete importar={{ titulo: "Lugares", clave: ["nombre", "localidad"], ejemplo: [{ nombre: "CAMPO LA ESPERANZA", tipo: "campo", domicilio: "RUTA 8 KM 230", localidad: "PERGAMINO", provincia: "BUENOS AIRES", gps: "https://maps.app.goo.gl/…", contacto: "Nombre", telefono: "2477 000000", horario: "Lunes a viernes de 8 a 17", activo: true }] }}
+          <CrudTable key="lugares" table="lugares" orderBy="nombre" canDelete buscador importar={{ titulo: "Lugares", clave: ["nombre", "localidad"], ejemplo: [{ nombre: "CAMPO LA ESPERANZA", tipo: "campo", domicilio: "RUTA 8 KM 230", localidad: "PERGAMINO", provincia: "BUENOS AIRES", gps: "https://maps.app.goo.gl/…", contacto: "Nombre", telefono: "2477 000000", horario: "Lunes a viernes de 8 a 17", activo: true }] }}
             help="Lugares de carga y descarga que no son plantas (campos, depósitos de terceros, oficinas, proveedores). Las plantas aparecen solas en el pedido. Los solicitantes también pueden crear lugares desde el pedido."
             columns={[
               { key: "nombre", label: "Nombre", type: "text", upper: true },
