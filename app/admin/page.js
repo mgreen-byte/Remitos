@@ -193,7 +193,7 @@ function AdminInner({ profile }) {
         )}
         {tab === "tipos_unidad" && (
           <CrudTable key="tipos_unidad" table="tipos_unidad" orderBy="orden" canDelete buscador="Buscar tipo de unidad…"
-            help="Tipos de unidad que se eligen en Pedidos de unidad, pedidos internos, la carga de la unidad (Logística y portal) y el recorrido. Desactivá los que no se usan (los pedidos viejos los siguen mostrando). El Orden define cómo aparecen en la lista (de menor a mayor)."
+            help="Solo Administración. Tipos de unidad que se eligen en Pedidos de unidad, pedidos internos, la carga de la unidad (Logística y portal) y el recorrido. Desactivá los que no se usan (los pedidos viejos los siguen mostrando). El Orden define cómo aparecen en la lista (de menor a mayor)."
             nuevoDefault={{ orden: 999 }}
             columns={[{ key: "nombre", label: "Tipo de unidad", type: "text" }, { key: "orden", label: "Orden", type: "number" }, { key: "activo", label: "Activo", type: "bool" }]} />
         )}

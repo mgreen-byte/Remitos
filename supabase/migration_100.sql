@@ -14,7 +14,7 @@ alter table tipos_unidad enable row level security;
 drop policy if exists "tipos_unidad: lectura" on tipos_unidad;
 create policy "tipos_unidad: lectura" on tipos_unidad for select using (auth.uid() is not null);
 drop policy if exists "tipos_unidad: edicion" on tipos_unidad;
-create policy "tipos_unidad: edicion" on tipos_unidad for all using (is_admin() or es_logistica()) with check (is_admin() or es_logistica());
+create policy "tipos_unidad: edicion" on tipos_unidad for all using (is_admin()) with check (is_admin());
 
 insert into tipos_unidad (nombre, orden) values
   ('Batea', 10),
