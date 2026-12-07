@@ -20,7 +20,15 @@ import { calKey, calidadInfo } from "@/lib/calidad";
 
 const patente = (v) => up(v).replace(/[\s.\-]/g, "");
 
-const itemVacio = () => ({ id: uid(), libre: false, productoId: "", loteId: "", precinto: "", precPref: "", precDesde: "", precHasta: "", cantidad: "", unidad: "", kgs: "", descripcion: "", kgUnidad: "", extra: "", hint: "" });
+// "1.500.000,50" / "1500000,50" / "1500000.50" → 1500000.5
+const numImporte = (v) => {
+  let t = String(v ?? "").trim();
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (!/^\d+\.\d{1,2}$/.test(t)) t = t.replace(/\./g, "");
+  return Number(t) || 0;
+};
+const i18Cat = (c) => (c === "maiz" ? "maíz" : c);
+const itemVacio = () => ({ id: uid(), libre: false, productoId: "", loteId: "", precinto: "", precPref: "", precDesde: "", precHasta: "", cantidad: "", unidad: "", kgs: "", descripcion: "", kgUnidad: "", extra: "", hint: "", cotCat: "" });
 
 function remitoVacio() {
   return {
@@ -45,6 +53,7 @@ function remitoVacio() {
     observaciones: "",
     provincia: "",
     cot: "",
+    cotImporte: "",
     ordenCarga: "",
   };
 }
@@ -811,6 +820,10 @@ function GenerarInner({ profile }) {
     if (esGen) {
       const sinCant = itemsCalc.findIndex((i) => i.cant <= 0 && (String(i.descripcion).trim() || String(i.kgs).trim() || String(i.unidad).trim()));
       if (sinCant >= 0) return `Fila ${sinCant + 1}: falta la cantidad.`;
+      const sinKg = itemsCalc.findIndex((i) => i.cant > 0 && i.cotCat && !(i.kgTotal > 0));
+      if (sinKg >= 0) return `Fila ${sinKg + 1}: va al COT (${i18Cat(itemsCalc[sinKg].cotCat)}): cargá los kilos.`;
+      if (itemsCalc.some((i) => i.cant > 0 && i.cotCat) && !(numImporte(remito.cotImporte) > 0))
+        return "Hay filas que van al COT: completá el importe para el COT (sin IVA).";
     }
     const validos = itemsCalc.filter((i) => i.cant > 0);
     if (!validos.length) return "Cargá al menos un ítem con cantidad.";
@@ -856,7 +869,7 @@ function GenerarInner({ profile }) {
     const libres = itemsCalc.filter((i) => i.cant > 0 && i.libre).length;
     if (libres && modalidad !== "generico" && !(await confirmar(`Hay ${libres} ítem(s) sin lote del stock: no descuentan stock. ¿Registrar de todas formas?`))) return;
     // COT: misma regla que la pantalla COT (soja o maíz, origen o destino en provincia de Buenos Aires, sin CABA)
-    const llevaGrano = itemsCalc.some((i) => i.cant > 0 && ["soja", "maiz"].includes(productoDe(i.productoId)?.categoria));
+    const llevaGrano = itemsCalc.some((i) => i.cant > 0 && ["soja", "maiz"].includes(esGen ? i.cotCat : productoDe(i.productoId)?.categoria));
     const provBA = esBuenosAires(remito.provincia) || esBuenosAires(planta?.provincia);
     const pedirCot = llevaGrano && provBA && !String(remito.cot || "").trim(); // se pide a ARBA solo, después de registrar
     if (esAdmin) {
@@ -902,6 +915,7 @@ function GenerarInner({ profile }) {
       observaciones: obsFinal,
       cliente_provincia: remito.provincia,
       cot: remito.cot,
+      cot_importe: esGen && itemsCalc.some((i) => i.cant > 0 && i.cotCat) ? numImporte(remito.cotImporte) || null : undefined,
       orden_carga: remito.ordenCarga,
     };
     const lista = itemsCalc
@@ -916,6 +930,7 @@ function GenerarInner({ profile }) {
         unidad: esGen ? up(i.unidad) || null : undefined,
         kg_total: esGen && i.kgTotal > 0 ? i.kgTotal : undefined,
         orden_linea_id: i.ordenLineaId || undefined,
+        cot_categoria: esGen ? i.cotCat || null : undefined,
       }));
     // Con renglones de una orden de carga guardada se usa la función que controla el saldo y deja el vínculo.
     const deOrden = lista.some((x) => x.orden_linea_id);
@@ -1528,6 +1543,7 @@ function GenerarInner({ profile }) {
                   <span className={lab}>Unidad</span>
                   <span className={lab}>Descripción / Artículo</span>
                   <span className={lab}>Kgs</span>
+                  <span className={lab}>COT</span>
                   <span />
                 </div>
                 <datalist id="unidades-sugeridas">
@@ -1543,19 +1559,29 @@ function GenerarInner({ profile }) {
                       }
                     };
                     return (
-                      <div key={it.id} className="grid grid-cols-[84px_minmax(0,1fr)_28px] md:grid-cols-[84px_130px_minmax(0,1fr)_110px_28px] gap-2 items-center">
+                      <div key={it.id} className="grid grid-cols-[84px_minmax(0,1fr)_28px] md:grid-cols-[84px_130px_minmax(0,1fr)_110px_120px_28px] gap-2 items-center">
                         <input data-fila={idx} data-col="0" value={it.cantidad} onChange={(e) => updItem(it.id, { cantidad: e.target.value.replace(",", ".") })} placeholder="0" inputMode="decimal" aria-label={`Cantidad, fila ${idx + 1}`} className={`${inp} text-right`} />
                         <input data-fila={idx} data-col="1" list="unidades-sugeridas" value={it.unidad} onChange={(e) => updItem(it.id, { unidad: up(e.target.value) })} placeholder="Unidad" aria-label={`Unidad, fila ${idx + 1}`} className={`${inp} hidden md:block`} />
                         <input data-fila={idx} data-col="2" value={it.descripcion} onChange={(e) => updItem(it.id, { descripcion: up(e.target.value) })} placeholder="Descripción / Artículo" aria-label={`Descripción, fila ${idx + 1}`} className={inp} />
                         <input data-fila={idx} data-col="3" value={it.kgs} onChange={(e) => updItem(it.id, { kgs: e.target.value.replace(",", ".") })} onKeyDown={alFinal} placeholder={it.kgu && it.cant ? String(it.cant * it.kgu) : "Kgs"} inputMode="decimal" aria-label={`Kgs, fila ${idx + 1}`} className={`${inp} text-right hidden md:block`} />
+                        <select value={it.cotCat || ""} onChange={(e) => updItem(it.id, { cotCat: e.target.value })} aria-label={`COT, fila ${idx + 1}`} title="Si es soja o maíz, la fila va al COT de ARBA" className={`${inp} hidden md:block ${it.cotCat ? "!border-amber-400 bg-amber-50" : ""}`}>
+                          <option value="">No va al COT</option>
+                          <option value="soja">Soja</option>
+                          <option value="maiz">Maíz</option>
+                        </select>
                         {items.length > 1 ? (
                           <button type="button" onClick={() => setItems((a) => a.filter((x) => x.id !== it.id))} className="text-stone-400 hover:text-red-600 text-lg leading-none justify-self-end" aria-label={`Quitar fila ${idx + 1}`}>×</button>
                         ) : (
                           <span />
                         )}
-                        <div className="md:hidden col-span-3 grid grid-cols-2 gap-2">
+                        <div className="md:hidden col-span-3 grid grid-cols-3 gap-2">
                           <input list="unidades-sugeridas" value={it.unidad} onChange={(e) => updItem(it.id, { unidad: up(e.target.value) })} placeholder="Unidad" className={inp} />
                           <input value={it.kgs} onChange={(e) => updItem(it.id, { kgs: e.target.value.replace(",", ".") })} placeholder="Kgs" inputMode="decimal" className={`${inp} text-right`} />
+                          <select value={it.cotCat || ""} onChange={(e) => updItem(it.id, { cotCat: e.target.value })} className={inp}>
+                            <option value="">Sin COT</option>
+                            <option value="soja">COT: Soja</option>
+                            <option value="maiz">COT: Maíz</option>
+                          </select>
                         </div>
                       </div>
                     );
@@ -1567,6 +1593,13 @@ function GenerarInner({ profile }) {
                   </button>
                   <span className="text-[12px] text-stone-400">{items.length} de 15 filas · Enter en Kgs agrega una fila nueva · todo se escribe a mano, no usa el stock</span>
                 </div>
+                {items.some((i) => i.cotCat) && (
+                  <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900 flex flex-wrap items-center gap-3">
+                    <label className="font-medium" htmlFor="cot-importe">Importe para el COT (sin IVA, $)</label>
+                    <input id="cot-importe" value={remito.cotImporte} onChange={(e) => setRemito((r) => ({ ...r, cotImporte: e.target.value.replace(/[^\d.,]/g, "") }))} placeholder="0,00" inputMode="decimal" className={`${inp} !w-44 text-right`} />
+                    <span className="text-[12px]">Va al COT solo lo marcado como Soja o Maíz, con sus kilos. Lo demás no se informa a ARBA.</span>
+                  </div>
+                )}
               </div>
             ) : (
               <>

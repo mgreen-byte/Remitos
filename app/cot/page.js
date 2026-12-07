@@ -87,9 +87,13 @@ function CotInner({ profile }) {
       const ids = lista.slice(i, i + 100).map((x) => x.remito_id);
       const { data } = await supabase
         .from("remito_items")
-        .select("remito_id, orden, descripcion, cantidad, kg_unidad, kg_total, producto:productos(categoria, presentacion, nombre)")
+        .select("remito_id, orden, descripcion, cantidad, kg_unidad, kg_total, cot_categoria, producto:productos(categoria, presentacion, nombre)")
         .in("remito_id", ids);
-      (data || []).forEach((it) => (mapa[it.remito_id] = [...(mapa[it.remito_id] || []), it]));
+      (data || []).forEach((it) => {
+        // Genérico: la categoría sale de la marca del renglón (Soja / Maíz)
+        if (!it.producto?.categoria && it.cot_categoria) it.producto = { ...(it.producto || {}), categoria: it.cot_categoria };
+        mapa[it.remito_id] = [...(mapa[it.remito_id] || []), it];
+      });
     }
     setItems(mapa);
     const { data: pr } = await supabase.from("precios").select("*").in("categoria", ["soja", "maiz"]).order("vigente_desde", { ascending: false });
@@ -139,11 +143,12 @@ function CotInner({ profile }) {
       const kgSoja = soja.reduce((a, i) => a + kgDe(i), 0);
       const bolsas = maiz.reduce((a, i) => a + Number(i.cantidad), 0);
       const kgMaiz = maiz.reduce((a, i) => a + kgDe(i), 0);
-      const precio = soja.length ? precioPara(r.fecha, "soja") : null;
-      const precioMaiz = maiz.length ? precioPara(r.fecha, "maiz") : null;
-      const falta = (soja.length && precio == null) || (maiz.length && precioMaiz == null);
-      const monto = falta ? null : Math.round(((soja.length ? kgSoja * precio : 0) + (maiz.length ? bolsas * precioMaiz : 0)) * 100) / 100;
-      return { bb, otras, kg: kgSoja + kgMaiz, kgSoja, bolsas, precio, precioMaiz, monto, faltaSoja: !!(soja.length && precio == null), faltaMaiz: !!(maiz.length && precioMaiz == null) };
+      const manual = r.cot_importe != null; // Genérico: importe escrito a mano
+      const precio = soja.length && !manual ? precioPara(r.fecha, "soja") : null;
+      const precioMaiz = maiz.length && !manual ? precioPara(r.fecha, "maiz") : null;
+      const falta = !manual && ((soja.length && precio == null) || (maiz.length && precioMaiz == null));
+      const monto = manual ? Number(r.cot_importe) : falta ? null : Math.round(((soja.length ? kgSoja * precio : 0) + (maiz.length ? bolsas * precioMaiz : 0)) * 100) / 100;
+      return { bb, otras, kg: kgSoja + kgMaiz, kgSoja, bolsas, precio, precioMaiz, monto, faltaSoja: !manual && !!(soja.length && precio == null), faltaMaiz: !manual && !!(maiz.length && precioMaiz == null) };
     },
     [items, precioPara]
   );
