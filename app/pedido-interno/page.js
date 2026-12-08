@@ -137,13 +137,34 @@ function Formulario({ profile }) {
   };
 
   // (función, no componente: así los campos no pierden el foco al escribir)
-  const punto = ({ key, titulo, pt, set, para, quitar }) => {
+  // Reordenar el recorrido: la primera parada tiene que ser una carga y la última una descarga
+  const recorrido = () => [{ ...carga, tipo: "carga" }, ...paradas, { ...descarga, tipo: "descarga" }];
+  const puedeMover = (i, dir) => {
+    const arr = recorrido(), j = i + dir;
+    if (j < 0 || j >= arr.length) return false;
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+    return arr[0].tipo === "carga" && arr[arr.length - 1].tipo !== "carga";
+  };
+  const mover = (i, dir) => {
+    if (!puedeMover(i, dir)) return;
+    const arr = recorrido(), j = i + dir;
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+    setCarga(arr[0]); setParadas(arr.slice(1, -1)); setDescarga(arr[arr.length - 1]);
+  };
+  const flechas = (i) => {
+    const b = (dir, txt, t) => <button type="button" onClick={() => mover(i, dir)} disabled={!puedeMover(i, dir)} title={t} className="w-7 h-7 rounded border border-stone-300 bg-white text-[13px] text-stone-700 disabled:opacity-30 disabled:cursor-not-allowed">{txt}</button>;
+    return <div className="flex gap-1">{b(-1, "↑", "Subir")}{b(1, "↓", "Bajar")}</div>;
+  };
+  const punto = ({ key, titulo, pt, set, para, quitar, pos }) => {
     const d = datoDe(pt.ref);
     return (
       <div key={key} className="rounded-md border border-stone-200 bg-white p-3 space-y-2">
         <div className="flex items-center gap-2">
           <span className="text-[13px] font-semibold text-stone-800">{titulo}</span>
-          {quitar && <button type="button" onClick={quitar} className="ml-auto text-[12px] text-stone-500 underline">Quitar</button>}
+          <div className="ml-auto flex items-center gap-3">
+            {quitar && <button type="button" onClick={quitar} className="text-[12px] text-stone-500 underline">Quitar</button>}
+            {paradas.length > 0 && !f.traspaso && flechas(pos)}
+          </div>
         </div>
         <BuscadorSelect value={pt.ref} onChange={(v) => (v === "__nuevo" ? setNuevoLugar({ para, nombre: "", tipo: "campo", domicilio: "", localidad: "", provincia: "", gps: "", contacto: "", telefono: "", horario: "" }) : set({ ...pt, ref: v }))} options={opciones} className={inp} placeholder="Buscar planta o lugar (nombre, localidad)…"
           extras={[{ value: "__nuevo", label: "+ No está en la lista: crear un lugar nuevo", alFinal: true }]} />
@@ -227,7 +248,7 @@ function Formulario({ profile }) {
 
         <section className="panel p-4 space-y-3">
           <div className="text-[13px] font-semibold text-stone-800">Recorrido</div>
-          {punto({ key: "c", titulo: "Carga *", pt: carga, set: setCarga, para: "carga" })}
+          {punto({ key: "c", titulo: "Carga *", pt: carga, set: setCarga, para: "carga", pos: 0 })}
           {esLog && (
             <label className="flex items-start gap-2 rounded-md border border-stone-200 bg-stone-50 px-3 py-2 text-[13px]">
               <input type="checkbox" checked={f.traspaso} onChange={(e) => { setF({ ...f, traspaso: e.target.checked }); if (e.target.checked && carga.ref) setDescarga({ ...descarga, ref: carga.ref }); }} className="mt-0.5" />
@@ -237,14 +258,14 @@ function Formulario({ profile }) {
           {paradas.map((p, i) => {
             const nDesc = paradas.slice(0, i + 1).filter((x) => x.tipo !== "carga").length;
             const nCarga = paradas.slice(0, i + 1).filter((x) => x.tipo === "carga").length + 1;
-            return punto({ key: `p${i}`, titulo: p.tipo === "carga" ? `Carga ${nCarga}` : `Descarga ${nDesc}`, pt: p, set: (v) => setParadas(paradas.map((x, j) => (j === i ? v : x))), para: i, quitar: () => setParadas(paradas.filter((_, j) => j !== i)) });
+            return punto({ key: `p${i}`, titulo: p.tipo === "carga" ? `Carga ${nCarga}` : `Descarga ${nDesc}`, pt: p, set: (v) => setParadas(paradas.map((x, j) => (j === i ? v : x))), para: i, quitar: () => setParadas(paradas.filter((_, j) => j !== i)), pos: i + 1 });
           })}
-          {punto({ key: "d", titulo: paradas.some((x) => x.tipo !== "carga") ? `Descarga ${paradas.filter((x) => x.tipo !== "carga").length + 1} (última) *` : "Descarga *", pt: descarga, set: setDescarga, para: "descarga" })}
+          {punto({ key: "d", titulo: paradas.some((x) => x.tipo !== "carga") ? `Descarga ${paradas.filter((x) => x.tipo !== "carga").length + 1} (última) *` : "Descarga *", pt: descarga, set: setDescarga, para: "descarga", pos: paradas.length + 1 })}
           <div className="flex flex-wrap gap-4">
             <button type="button" onClick={() => setParadas([...paradas, { ...vacioPunto, tipo: "descarga" }])} className="text-[13px] text-sky-700 underline">+ Agregar otra descarga</button>
             <button type="button" onClick={() => setParadas([...paradas, { ...vacioPunto, tipo: "carga" }])} className="text-[13px] text-sky-700 underline">+ Agregar otra carga en el camino</button>
           </div>
-          <div className="text-[11.5px] text-stone-500">El camión hace el recorrido en este orden: carga, las paradas que agregues y la última descarga.</div>
+          <div className="text-[11.5px] text-stone-500">El camión hace el recorrido en este orden, de arriba hacia abajo. Con ↑ ↓ cambiás el orden de las paradas (siempre empieza con una carga y termina con una descarga).</div>
 
           <div className="border-t border-stone-200 pt-3 text-[13px] font-semibold text-stone-800">Mercadería</div>
         {nuevoLugar && (
