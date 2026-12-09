@@ -359,9 +359,11 @@ function GenerarInner({ profile }) {
     const cant = Number(it.cantidad) || 0;
     const kgu = kgUnidadDe(it);
     // Genérico: los kilos son los que se escribieron en la fila (si no, kilos por unidad × cantidad, p. ej. al leer un Excel).
-    const kgTotal = esGen && String(it.kgs ?? "").trim() !== "" ? Number(String(it.kgs).replace(",", ".")) || 0 : kgu ? cant * kgu : 0;
+    const kgTotal = esGen && String(it.kgs ?? "").trim() !== "" ? Number(String(it.kgs).replace(",", ".")) || 0 : kgu ? (esGen ? Math.round(cant * kgu * 100) / 100 : cant * kgu) : 0;
     return { ...it, desc: descripcionDe(it), kgu, cant, kgTotal, libre: it.libre || esGen };
   });
+  // Genérico: total calculado de la fila (cantidad × kg unitario), redondeado a 2 decimales
+  const kgsAuto = (it) => (it.kgu && it.cant ? String(Math.round(it.cant * it.kgu * 100) / 100) : "");
   const totalUnidades = itemsCalc.reduce((a, it) => a + it.cant, 0);
   const totalKgsAuto = itemsCalc.reduce((a, it) => a + it.kgTotal, 0);
   const todosConKg = modalidad === "traslado" && modoPallets ? false : esGen ? totalKgsAuto > 0 : itemsCalc.every((it) => it.cant === 0 || it.kgu);
@@ -1524,7 +1526,7 @@ function GenerarInner({ profile }) {
             </div>
           </Paso>
 
-          <Paso n="5" {...P("5")} resumen={itemsCalc.some((i) => i.cant > 0) ? `${itemsCalc.filter((i) => i.cant > 0).length} línea(s) · ${fmtNum(totalUnidades)} unidades` : ""} titulo="Mercadería" ayuda={esGen ? "Escribí las filas del remito: cantidad, unidad, descripción y kilos. No descuenta stock." : "Elegí el producto y el lote de tu planta. El stock se descuenta al registrar el remito."}>
+          <Paso n="5" {...P("5")} resumen={itemsCalc.some((i) => i.cant > 0) ? `${itemsCalc.filter((i) => i.cant > 0).length} línea(s) · ${fmtNum(totalUnidades)} unidades` : ""} titulo="Mercadería" ayuda={esGen ? "Escribí las filas del remito: cantidad, unidad, descripción y kilos (kg unitario × cantidad, o escribí el total directo). No descuenta stock." : "Elegí el producto y el lote de tu planta. El stock se descuenta al registrar el remito."}>
             {esTraslado && productosPallets.length > 0 && (
               <label className="flex items-center gap-2 text-[13.5px] text-stone-700 mb-3 cursor-pointer">
                 <input type="checkbox" checked={modoPallets} onChange={(e) => setModoPallets(e.target.checked)} />
@@ -1578,11 +1580,12 @@ function GenerarInner({ profile }) {
               </div>
             ) : esGen ? (
               <div>
-                <div className="hidden md:grid grid-cols-[84px_130px_minmax(0,1fr)_110px_28px] gap-2 mb-1">
+                <div className="hidden md:grid grid-cols-[84px_110px_minmax(0,1fr)_90px_100px_140px_28px] gap-2 mb-1">
                   <span className={lab}>Cantidad</span>
                   <span className={lab}>Unidad</span>
                   <span className={lab}>Descripción / Artículo</span>
-                  <span className={lab}>Kgs</span>
+                  <span className={lab}>Kg unitario</span>
+                  <span className={lab}>Kgs (total)</span>
                   <span className={lab}>COT</span>
                   <span />
                 </div>
@@ -1599,11 +1602,12 @@ function GenerarInner({ profile }) {
                       }
                     };
                     return (
-                      <div key={it.id} className="grid grid-cols-[84px_minmax(0,1fr)_28px] md:grid-cols-[84px_130px_minmax(0,1fr)_110px_120px_28px] gap-2 items-center">
+                      <div key={it.id} className="grid grid-cols-[84px_minmax(0,1fr)_28px] md:grid-cols-[84px_110px_minmax(0,1fr)_90px_100px_140px_28px] gap-2 items-center">
                         <input data-fila={idx} data-col="0" value={it.cantidad} onChange={(e) => updItem(it.id, { cantidad: e.target.value.replace(",", ".") })} placeholder="0" inputMode="decimal" aria-label={`Cantidad, fila ${idx + 1}`} className={`${inp} text-right`} />
                         <input data-fila={idx} data-col="1" list="unidades-sugeridas" value={it.unidad} onChange={(e) => updItem(it.id, { unidad: up(e.target.value) })} placeholder="Unidad" aria-label={`Unidad, fila ${idx + 1}`} className={`${inp} hidden md:block`} />
                         <input data-fila={idx} data-col="2" value={it.descripcion} onChange={(e) => updItem(it.id, { descripcion: up(e.target.value) })} placeholder="Descripción / Artículo" aria-label={`Descripción, fila ${idx + 1}`} className={inp} />
-                        <input data-fila={idx} data-col="3" value={it.kgs} onChange={(e) => updItem(it.id, { kgs: e.target.value.replace(",", ".") })} onKeyDown={alFinal} placeholder={it.kgu && it.cant ? String(it.cant * it.kgu) : "Kgs"} inputMode="decimal" aria-label={`Kgs, fila ${idx + 1}`} className={`${inp} text-right hidden md:block`} />
+                        <input data-fila={idx} data-col="3" value={it.kgUnidad} onChange={(e) => updItem(it.id, { kgUnidad: e.target.value.replace(",", ".").replace(/[^\d.]/g, "") })} placeholder="Kg x u." inputMode="decimal" aria-label={`Kg unitario, fila ${idx + 1}`} title="Kg por unidad: el total de la fila es cantidad × kg unitario" className={`${inp} text-right hidden md:block`} />
+                        <input data-fila={idx} data-col="4" value={it.kgs} onChange={(e) => updItem(it.id, { kgs: e.target.value.replace(",", ".") })} onKeyDown={alFinal} placeholder={kgsAuto(it) || "Kgs"} inputMode="decimal" aria-label={`Kgs total, fila ${idx + 1}`} title={kgsAuto(it) ? "Calculado: cantidad × kg unitario. Si escribís un total, se usa ese." : "Escribí el total o cargá el kg unitario"} className={`${inp} text-right hidden md:block ${kgsAuto(it) ? "placeholder:!text-stone-800" : ""}`} />
                         <select value={it.cotCat || ""} onChange={(e) => updItem(it.id, { cotCat: e.target.value })} aria-label={`COT, fila ${idx + 1}`} title="Si es soja o maíz, la fila va al COT de ARBA" className={`${inp} hidden md:block ${it.cotCat ? "!border-amber-400 bg-amber-50" : ""}`}>
                           <option value="">No va al COT</option>
                           <option value="soja">Soja</option>
@@ -1614,9 +1618,10 @@ function GenerarInner({ profile }) {
                         ) : (
                           <span />
                         )}
-                        <div className="md:hidden col-span-3 grid grid-cols-3 gap-2">
+                        <div className="md:hidden col-span-3 grid grid-cols-2 gap-2">
                           <input list="unidades-sugeridas" value={it.unidad} onChange={(e) => updItem(it.id, { unidad: up(e.target.value) })} placeholder="Unidad" className={inp} />
-                          <input value={it.kgs} onChange={(e) => updItem(it.id, { kgs: e.target.value.replace(",", ".") })} placeholder="Kgs" inputMode="decimal" className={`${inp} text-right`} />
+                          <input value={it.kgUnidad} onChange={(e) => updItem(it.id, { kgUnidad: e.target.value.replace(",", ".").replace(/[^\d.]/g, "") })} placeholder="Kg unitario" inputMode="decimal" className={`${inp} text-right`} />
+                          <input value={it.kgs} onChange={(e) => updItem(it.id, { kgs: e.target.value.replace(",", ".") })} placeholder={kgsAuto(it) || "Kgs total"} inputMode="decimal" className={`${inp} text-right ${kgsAuto(it) ? "placeholder:!text-stone-800" : ""}`} />
                           <select value={it.cotCat || ""} onChange={(e) => updItem(it.id, { cotCat: e.target.value })} className={inp}>
                             <option value="">Sin COT</option>
                             <option value="soja">COT: Soja</option>
