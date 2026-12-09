@@ -22,6 +22,10 @@ export default function RemitoSheet({ d, calibracion, visible = true, guia = fal
   const conUnidad = items.some((it) => String(it.unidad || "").trim());
   const conKg = items.some((it) => Number(it.kgTotal) > 0);
   const unW = FIELD_COORDS.colUnidadWidth;
+  // Letra del detalle: si una descripción larga se achica para entrar, todo el detalle y la unidad van a ese mismo tamaño (parejo).
+  const descW = FIELD_COORDS.colDescWidth - FIELD_COORDS.colKgWidth - (conUnidad ? unW + 1 : 0);
+  const fsDesc = (txt) => Math.round(fs * Math.max(0.7, Math.min(1, (descW / 3.1) / Math.max(1, String(txt || "").length))) * 10) / 10;
+  const fsUnidad = Math.min(fs, ...items.filter((it) => String(it.descripcion || "").trim()).map((it) => fsDesc(it.descripcion)));
   const rotulo = (texto, left, width, align) => (
     <div
       style={{ position: "absolute", left: `${left + offset.offsetX}mm`, top: `${FIELD_COORDS.rotuloTop + offset.offsetY}mm`, width: `${width}mm`, fontSize: "7pt", fontWeight: 700, fontFamily: FUENTE_REMITO, color: "#111", textAlign: align, lineHeight: 1.15, padding: "0 2px" }}
@@ -58,17 +62,16 @@ export default function RemitoSheet({ d, calibracion, visible = true, guia = fal
       {items.map((it, idx) => {
         const top = FIELD_COORDS.tablaTop + 2 + idx * rowH;
         const descLeft = FIELD_COORDS.colDescLeft + (conUnidad ? unW + 1 : 0);
-        const descW = FIELD_COORDS.colDescWidth - FIELD_COORDS.colKgWidth - (conUnidad ? unW + 1 : 0);
         return (
           <div key={idx}>
             <Field coords={{ left: FIELD_COORDS.colCantidadLeft, top, width: FIELD_COORDS.colCantidadWidth, height: rowH }} offset={offset} fontSize={fs} align="center" uppercase={false} value={fmtNum(it.cantidad)} readOnly />
             {conUnidad && (
-              <Field coords={{ left: FIELD_COORDS.colDescLeft, top, width: unW, height: rowH }} offset={offset} fontSize={fs} value={it.unidad} readOnly fit />
+              <Field coords={{ left: FIELD_COORDS.colDescLeft, top, width: unW, height: rowH }} offset={offset} fontSize={fsUnidad} value={it.unidad} readOnly fit />
             )}
             <Field
               coords={{ left: descLeft, top, width: descW, height: rowH }}
               offset={offset}
-              fontSize={Math.round(fs * Math.max(0.7, Math.min(1, (descW / 3.1) / Math.max(1, String(it.descripcion || "").length))) * 10) / 10}
+              fontSize={fsUnidad}
               value={it.descripcion}
               readOnly
             />
