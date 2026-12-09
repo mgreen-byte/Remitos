@@ -144,6 +144,9 @@ function GenerarInner({ profile }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [emitido, setEmitido] = useState(null); // {id, pv, numero}
+  // Renglones tal como se emitieron: después de emitir se recargan los lotes y los que quedaron en 0 desaparecen
+  // de la lista (se perdían el LOTE y los kg en la impresión). La hoja impresa usa esta copia.
+  const [itemsHoja, setItemsHoja] = useState(null);
   const [transpAtajo, setTranspAtajo] = useState(""); // Retira el cliente: "" | "chofer" (transporte = chofer) | "cliente" (transporte = el cliente)
   const [cotAuto, setCotAuto] = useState(null); // COT pedido a ARBA al emitir: { estado: pidiendo|ok|error, cot, msg }
   const [salidaOrden, setSalidaOrden] = useState(null); // traslado desde una orden: n° de salida (estimado antes de emitir, real después)
@@ -737,6 +740,7 @@ function GenerarInner({ profile }) {
     setItems([itemVacio()]);
     setMostrarPreview(false);
     setEmitido(null);
+    setItemsHoja(null);
     setCotAuto(null);
     setTranspAtajo("");
     setError("");
@@ -788,6 +792,7 @@ function GenerarInner({ profile }) {
 
   // ---------- emitir ----------
   const obsFinal = retiraCliente && !/RETIRA CLIENTE/.test(remito.observaciones || "") ? ["RETIRA CLIENTE", remito.observaciones].filter(Boolean).join(" · ") : remito.observaciones;
+  const renglonesHoja = () => itemsCalc.filter((i) => i.cant > 0).map((i) => ({ cantidad: i.cant, unidad: up(i.unidad), descripcion: i.desc, kgTotal: i.kgTotal > 0 ? i.kgTotal : null }));
   const datosHoja = {
     fecha: remito.fecha,
     destinatario: remito.destinatario,
@@ -803,7 +808,7 @@ function GenerarInner({ profile }) {
     acoplado: remito.acoplado,
     chofer: remito.chofer,
     choferDni: remito.choferDni,
-    items: itemsCalc.filter((i) => i.cant > 0).map((i) => ({ cantidad: i.cant, unidad: up(i.unidad), descripcion: i.desc, kgTotal: i.kgTotal > 0 ? i.kgTotal : null })),
+    items: emitido && itemsHoja ? itemsHoja : renglonesHoja(),
     totalUnidades,
     totalKgs: remito.totalKgs,
     observaciones: observacionesImpresas({ cot: remito.cot, observaciones: obsFinal }),
@@ -998,6 +1003,7 @@ function GenerarInner({ profile }) {
       if (eV) setError(`El remito quedó registrado, pero no se pudo vincular al pedido: ${friendlyError(eV)}`);
       else supabase.rpc("pedidos_internos_para_remito").then(({ data: d2 }) => setPisRemitir(d2 || []));
     }
+    setItemsHoja(renglonesHoja());
     setEmitido({ id: data, pv: pvEmitido, numero: numEmitido, pdf: modo === "pdf" });
     // COT automático: se espera la respuesta de ARBA para que el COT salga impreso
     let cotObtenido = "";
