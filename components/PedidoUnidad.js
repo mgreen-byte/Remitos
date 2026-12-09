@@ -14,7 +14,7 @@ const fmt = (n) => Number(n || 0).toLocaleString("es-AR", { maximumFractionDigit
 
 // Pedido de unidad al transporte (solo administrador): depósitos de carga (uno o varios),
 // paradas de descarga (clientes agrupados por ubicación), km de todo el recorrido.
-export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, productos = [], onCerrar, soloLectura = false, seguimiento = null }) {
+export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, productos = [], onCerrar, soloLectura = false, seguimiento = null, publico = false }) {
   // Traslados: la descarga es la planta de destino (se lee con las demás plantas)
   const [destT, setDestT] = useState(null);
   useEffect(() => {
@@ -150,6 +150,33 @@ export default function PedidoUnidad({ orden, lineas: lineasIn, plantas, product
   const lab = "block text-[12px] text-stone-500 mb-1";
   const inp = "border border-stone-300 rounded-md px-2.5 py-1.5 text-[13.5px] bg-white w-full";
   const kmTxt = (v) => (km.cargando ? "…" : v != null ? `${fmt(v)} km` : "—");
+  // Link de seguimiento (público): solo el orden de las paradas, la localidad y el estado. Sin clientes, contactos, ubicaciones ni mercadería.
+  if (publico) {
+    const lugar = (...xs) => xs.filter(Boolean).join(", ");
+    return (
+      <div className="space-y-2">
+        {pasos.map((x, i) => {
+          const pl = x.tipo === "carga" ? x.dep.planta || {} : null;
+          const ex = x.tipo === "extra" ? x.ex || {} : null;
+          const t = x.tipo === "carga" ? { lbl: "CARGA", c: "sky", txt: String(pl.nombre || x.dep.nombre || "Depósito").split("|")[0].trim() + (pl.localidad ? ` · ${lugar(pl.localidad, pl.provincia)}` : "") }
+            : x.tipo === "extra" ? { lbl: ex.accion === "descarga" ? "DESCARGA" : "CARGA", c: "amber", txt: lugar(ex.localidad, ex.provincia) || "Parada en el camino" }
+            : { lbl: "DESCARGA", c: "emerald", txt: lugar(x.pa.localidad, x.pa.provincia) || "Destino" };
+          const col = { sky: ["border-sky-200 bg-sky-50/60", "bg-sky-700", "text-sky-800"], amber: ["border-amber-300 bg-amber-50/60", "bg-amber-600", "text-amber-800"], emerald: ["border-stone-200 bg-white", "bg-emerald-600", "text-emerald-800"] }[t.c];
+          return (
+            <div key={x.clave} className={`rounded border p-3 text-[13px] ${col[0]}`}>
+              <div className="flex items-start gap-2">
+                <span className={`mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-full text-white text-[11px] font-semibold ${col[1]}`}>{i + 1}</span>
+                <div className="flex-1">
+                  <div className="font-medium"><span className={col[2]}>{t.lbl}</span> · {t.txt}</div>
+                  {segConTotal && <MarcaParada paso={pasoSeg(x)} seg={segConTotal} />}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
   return (
     <div className="mb-3 rounded-lg border border-sky-200 bg-sky-50/50 p-4 space-y-4">
       <div className="flex flex-wrap items-center gap-2">

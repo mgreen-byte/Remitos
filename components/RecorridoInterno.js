@@ -7,7 +7,7 @@ import MarcaParada from "@/components/MarcaParada";
 import { urlBase, fmtFecha, fmtNum } from "@/lib/util";
 import { puntosDe, nombrePunto, lugarTexto, cargaTexto, horaTexto, textoInterno, descargarInternoPdf, tipoLugarLabel, detalleParada } from "@/lib/pedidosInternos";
 
-export default function RecorridoInterno({ pi, onCerrar, seguimiento = null, guardarKm = false }) {
+export default function RecorridoInterno({ pi, onCerrar, seguimiento = null, guardarKm = false, publico = false }) {
   const pts = puntosDe(pi);
   const firma = pts.map((p) => p.gps || "").join("|");
   const [km, setKm] = useState({ tramo: [], total: null, estimado: false, faltan: 0, cargando: true });
@@ -40,7 +40,7 @@ export default function RecorridoInterno({ pi, onCerrar, seguimiento = null, gua
   }, [firma]);
   useEffect(() => {
     setCorto("");
-    if (!link) return;
+    if (!link || publico) return;
     let vivo = true;
     supabase.rpc("crear_link_corto", { p_url: link }).then(({ data, error }) => { if (vivo && !error && data) setCorto(`${urlBase()}/r/${data}`); });
     return () => { vivo = false; };
@@ -51,6 +51,26 @@ export default function RecorridoInterno({ pi, onCerrar, seguimiento = null, gua
     try { await navigator.clipboard.writeText(textoInterno(pi, km, linkFinal)); setMsg("Texto copiado."); } catch { setMsg("No se pudo copiar."); }
   };
 
+  // Link de seguimiento (público): solo el orden de las paradas, el lugar y el estado. Sin contactos, ubicaciones ni carga.
+  if (publico) return (
+    <div className="space-y-2">
+      {pts.map((p, i) => {
+        const az = p.paso === "CARGA", ve = p.paso === "DESCARGA";
+        const pasoSeg = { clave: `i:${i}`, tipo: az ? "carga" : "descarga", nombre: nombrePunto(p), coords: coords[i] || null };
+        return (
+          <div key={i} className={`rounded-md border p-3 text-[13px] ${az ? "border-sky-300 bg-sky-50" : ve ? "border-emerald-200 bg-white" : "border-stone-200 bg-white"}`}>
+            <div className="flex items-start gap-2">
+              <span className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white ${az ? "bg-sky-700" : ve ? "bg-emerald-700" : "bg-stone-500"}`}>{i + 1}</span>
+              <div className="flex-1 space-y-0.5">
+                <div className="font-semibold"><span className={az ? "text-sky-800" : ve ? "text-emerald-800" : "text-stone-600"}>{p.paso}</span> · {[nombrePunto(p), lugarTexto(p)].filter(Boolean).join(" · ")}</div>
+                {seguimiento && <MarcaParada paso={pasoSeg} seg={seguimiento} />}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
   return (
     <div className="rounded-lg border border-sky-200 bg-sky-50/40 p-3 sm:p-4 space-y-3">
       <div className="flex items-center gap-2">

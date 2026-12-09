@@ -8,6 +8,7 @@ import { confirmar } from "@/lib/confirmar";
 import BuscadorSelect from "@/components/BuscadorSelect";
 import CompartirCamion from "@/components/CompartirCamion";
 import LinkChofer from "@/components/LinkChofer";
+import LinkSeguimiento from "@/components/LinkSeguimiento";
 import { listasTransporte } from "@/components/TransporteOrden";
 import { ccAvisos } from "@/components/AvisoOrden";
 import { correoPedido, estadoPedido, tieneUnidad, textoRetira } from "@/lib/pedidosPortal";
@@ -180,6 +181,7 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
                 {["aceptado"].includes(p.estado) && tieneUnidad(p, orden) && ["admin", "logistica"].includes(profile?.rol) && (
                   <div className="mt-1.5 flex flex-wrap items-start gap-1.5">
                     {!p.entrega_at && <LinkChofer pedidoId={p.id} numero={orden.numero} fecha={interno ? interno.fecha_carga : orden.fecha_carga} hora={interno ? interno.hora : orden.hora_presentacion} chofer={orden.chofer?.nombre} />}
+                    {!p.entrega_at && profile?.rol === "admin" && <LinkSeguimiento pedidoId={p.id} numero={orden.numero} fecha={interno ? interno.fecha_carga : orden.fecha_carga} />}
                     <CompartirCamion
                       empresa={plantas.find((x) => x.id === (orden.modalidad === "traslado" ? orden.planta_origen_id : lineas[0]?.planta_id))?.empresa || "stine"}
                       datos={{ transporte: nomT(p.transportista_id), cuit: transportes.find((t) => t.id === p.transportista_id)?.cuit || "", chofer: orden.chofer?.nombre || "", doc: orden.chofer?.dni || "", telefono: orden.chofer?.telefono || "", chasis: orden.chasis || "", acoplado: orden.acoplado || "", tipo: p.tipo_equipo || orden.tipo_unidad || "" }}
