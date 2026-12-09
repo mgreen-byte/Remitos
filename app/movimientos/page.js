@@ -644,7 +644,7 @@ function Editor({ x, listas, tiposCarga, tarifasL = { tarifas: [], tarifarios: [
         </Grupo>
       )}
       {x.tarifa && (
-        <Grupo t="Tarifa" nota="Vacío = lo que sale solo (acuerdo del transporte, km del recorrido, aforo = el mayor entre el del acuerdo y los kg enviados).">
+        <Grupo t="Tarifa" nota="Vacío = lo que sale solo (acuerdo del transporte, km del recorrido, aforo = el mayor entre el del acuerdo y los kg enviados; con CPE, los kg descargados).">
           <div className="col-span-2"><label className={lab}>Tarifa</label>
             <select value={d.tarifa_ref} onChange={(e) => set("tarifa_ref", e.target.value)} className={inp}>
               <option value="">{t.auto && t.nombre ? `Automática (${t.nombre})` : t.auto ? `Automática (${t.falta || "sin tarifa"})` : "Automática"}</option>
