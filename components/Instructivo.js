@@ -29,7 +29,7 @@ function bloques(md) {
     if (l.startsWith("### ")) { out.push({ t: "h3", x: l.slice(4).trim() }); i++; continue; }
     if (l.startsWith("![")) {
       const imgs = [];
-      while (i < ls.length && ls[i].startsWith("![")) { const m = ls[i].match(/^!\[(.*?)\]\((.+?)\)/); if (m) imgs.push({ alt: m[1], src: m[2] }); i++; }
+      while (i < ls.length && ls[i].startsWith("![")) { const m = ls[i].match(/^!\[(.*?)\]\((.+?)\)/); if (m) { const ancho = m[1].endsWith("|ancho"); imgs.push({ alt: m[1].replace(/\|ancho$/, ""), src: m[2], ancho }); } i++; }
       out.push({ t: "img", imgs }); continue;
     }
     if (l.startsWith("> ")) { out.push({ t: "nota", x: l.slice(2) }); i++; continue; }
@@ -87,7 +87,7 @@ export default function Instructivo({ ins }) {
           {b.t === "img" && (
             <div className="flex flex-wrap gap-3">
               {b.imgs.map((im) => (
-                <figure key={im.src} className="max-w-[260px]">
+                <figure key={im.src} className={im.ancho ? "w-full" : "max-w-[260px]"}>
                   <a href={im.src} target="_blank" rel="noreferrer"><img src={im.src} alt={im.alt} loading="lazy" className="w-full rounded-lg border border-stone-200 shadow-sm" /></a>
                   <figcaption className="text-[12px] text-stone-500 mt-1">{im.alt}</figcaption>
                 </figure>
