@@ -894,10 +894,25 @@ function GenerarInner({ profile }) {
     }
     const libres = itemsCalc.filter((i) => i.cant > 0 && i.libre).length;
     if (libres && modalidad !== "generico" && !(await confirmar(`Hay ${libres} ítem(s) sin lote del stock: no descuentan stock. ¿Registrar de todas formas?`))) return;
-    // COT: misma regla que la pantalla COT (soja o maíz, origen o destino en provincia de Buenos Aires, sin CABA)
+    // COT: misma regla que la pantalla COT (soja o maíz, origen o destino en provincia de Buenos Aires, sin CABA; o la orden lo requiere)
     const llevaGrano = itemsCalc.some((i) => i.cant > 0 && ["soja", "maiz"].includes(esGen ? i.cotCat : productoDe(i.productoId)?.categoria));
     const provBA = esBuenosAires(remito.provincia) || esBuenosAires(planta?.provincia);
-    const pedirCot = llevaGrano && provBA && !String(remito.cot || "").trim(); // se pide a ARBA solo, después de registrar
+    let pedirCot = llevaGrano && provBA && !String(remito.cot || "").trim(); // se pide a ARBA solo, después de registrar
+    // COT por orden (migration_109): si la orden toca Buenos Aires o el viaje pasa por Buenos Aires, todos sus remitos llevan COT
+    const ocCot = ordenCamion.current?.id;
+    if (llevaGrano && !pedirCot && ocCot && !String(remito.cot || "").trim()) {
+      const { data: info } = await supabase.rpc("orden_cot_info", { p_orden: ocCot });
+      if (info?.rige) {
+        if (info.requiere) pedirCot = true;
+        else if (info.transita === null) {
+          const pasa = await confirmar("¿El camión pasa por la provincia de Buenos Aires en este viaje?\n\nSi pasa, la ley pide COT para toda la mercadería del camión: se pide para este remito y para todos los de la orden.", { aceptar: "Sí, pasa por Buenos Aires", cancelar: "No pasa", cierreNulo: true });
+          if (pasa === null) return setError("Para registrar el remito, respondé si el camión pasa por la provincia de Buenos Aires.");
+          const { error: eT } = await supabase.rpc("fijar_cot_transita", { p_orden: ocCot, p_valor: !!pasa });
+          if (eT && pasa) return setError(friendlyError(eT));
+          if (pasa) pedirCot = true;
+        }
+      }
+    }
     if (esAdmin) {
       const porLinea = {};
       itemsCalc.filter((i) => i.ordenLineaId && i.cant > 0).forEach((i) => {

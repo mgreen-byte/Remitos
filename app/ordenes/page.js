@@ -18,7 +18,7 @@ import * as XLSX from "xlsx";
 import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
 import { supabase } from "@/lib/supabaseClient";
-import { fmtNum, fmtFecha, friendlyError, PROVINCIAS, norm, up, esConsignacion } from "@/lib/util";
+import { fmtNum, fmtFecha, friendlyError, PROVINCIAS, norm, up, esConsignacion, esBuenosAires } from "@/lib/util";
 import { parseOrdenDeCarga } from "@/lib/parseOrdenDeCarga";
 import { esTraslado, armarTraslado } from "@/lib/trasladoExcel";
 import { normalizarGps } from "@/lib/qr";
@@ -121,6 +121,12 @@ function OrdenesInner({ profile }) {
     const { data, error } = await supabase.from("pedidos_unidad").select("orden_id, estado, unidad_at, transportista:transportistas(nombre)").not("orden_id", "is", null).in("estado", ["asignado", "aceptado"]).limit(3000);
     if (error) return;
     setTransAsig(Object.fromEntries((data || []).map((x) => [x.orden_id, x])));
+  };
+  const guardarTransita = async (o, v) => {
+    const { error } = await supabase.rpc("fijar_cot_transita", { p_orden: o.id, p_valor: v === "" ? null : v === "si" });
+    if (error) return setMsg({ tipo: "error", texto: /fijar_cot_transita/.test(error.message || "") ? "Falta correr migration_109.sql en Supabase." : friendlyError(error) });
+    setMsg({ tipo: "ok", texto: v === "si" ? `${o.numero}: el viaje pasa por Buenos Aires, todos sus remitos llevan COT.` : v === "no" ? `${o.numero}: el viaje no pasa por Buenos Aires.` : `${o.numero}: queda sin definir; se le pregunta a la planta al remitir.` });
+    cargar();
   };
   // Último aviso por correo de cada orden y planta (para el chip "sin avisar / cambió")
   const [avisos, setAvisos] = useState({});
@@ -1175,6 +1181,24 @@ function OrdenesInner({ profile }) {
                           <input key={`${o.id}-${o.fecha_carga || ""}`} type="date" defaultValue={o.fecha_carga || ""} onChange={(e) => guardarFechaCarga(o, e.target.value)} className="border border-stone-300 rounded px-2 py-1 text-[13px]" />
                         </div>
                       )}
+                      {o.estado !== "anulada" && (() => {
+                        // COT por orden: si toca Buenos Aires (o pasa por Buenos Aires), todos los remitos de la orden llevan COT
+                        const plProv = (id) => plantas.find((p) => p.id === id)?.provincia;
+                        const toca = [plProv(o.planta_origen_id), plProv(o.planta_destino_id), ...ls.map((l) => l.provincia), ...ls.map((l) => plProv(l.planta_id)), ...(Array.isArray(o.paradas_extra) ? o.paradas_extra.map((e) => e.provincia) : [])].some((p) => esBuenosAires(p));
+                        if (toca) return <div className="text-[12.5px] text-amber-900 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">COT: la orden tiene origen o destino en Buenos Aires, así que <b>todos sus remitos</b> de soja / maíz llevan COT (también los de clientes de otras provincias).</div>;
+                        if (!poderAdmin) return o.cot_transita_ba ? <div className="text-[12.5px] text-amber-900 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">COT: el viaje pasa por Buenos Aires, todos los remitos de la orden llevan COT.</div> : null;
+                        return (
+                          <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                            <label className="text-stone-600">¿El viaje pasa por la provincia de Buenos Aires?</label>
+                            <select value={o.cot_transita_ba === true ? "si" : o.cot_transita_ba === false ? "no" : ""} onChange={(e) => guardarTransita(o, e.target.value)} className="border border-stone-300 rounded px-2 py-1 text-[13px]">
+                              <option value="">Sin definir (se le pregunta a la planta al remitir)</option>
+                              <option value="si">Sí: COT para todos los remitos</option>
+                              <option value="no">No pasa</option>
+                            </select>
+                            {o.cot_transita_por && o.cot_transita_ba !== null && <span className="text-[12px] text-stone-500">definido por {o.cot_transita_por}</span>}
+                          </div>
+                        );
+                      })()}
                       {o.estado === "cerrada" && (
                         <div className="text-[12.5px] text-stone-700 bg-stone-100 border border-stone-300 rounded p-2">Cerrada por {o.cerrada_por_nombre} el {o.cerrada_at ? new Date(o.cerrada_at).toLocaleString("es-AR") : ""}.{o.motivo_cierre ? ` Motivo: ${o.motivo_cierre}.` : ""} No cuenta como comprometido ni se ofrece al remitir.</div>
                       )}
