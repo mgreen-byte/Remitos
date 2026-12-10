@@ -16,6 +16,7 @@ const ICONOS = {
   generar: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6",
   stock: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",
   historial: "M12 7v5l3 2M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4",
+  sugerencias: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V17h5v-1.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z",
   calculadora: "M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9 6h6v3H9zM9 12h.01M12 12h.01M15 12h.01M9 15h.01M12 15h.01M15 15h.01M9 18h.01M12 18h.01M15 18h.01",
   graneles: "M12 21V9M12 9c0-3 2-5 5-5 0 3-2 5-5 5zM12 13c0-3-2-5-5-5 0 3 2 5 5 5zM12 17c0-3 2-5 5-5 0 3-2 5-5 5z",
   ordenes: "M9 4h6l1 2h3v15H5V6h3zM9 12h6M9 16h4",
@@ -51,6 +52,11 @@ export default function NavBar({ profile, children }) {
   const [avisoPu, setAvisoPu] = useState(0);
   const [area, setArea] = useState(""); // pedidos de unidad: órdenes sin asignar o rechazadas
   const [avisoCot, setAvisoCot] = useState(0);
+  const [avisoSug, setAvisoSug] = useState(0); // admin: sugerencias nuevas
+  useEffect(() => {
+    if (profile?.rol !== "admin") return;
+    supabase.from("sugerencias").select("id", { count: "exact", head: true }).eq("estado", "nueva").then(({ count }) => setAvisoSug(count || 0));
+  }, [profile, pathname]);
   // Usuario con más de una planta habilitada: puede cambiar la planta en la que está trabajando.
   const [misPlantas, setMisPlantas] = useState([]);
   const [cambiando, setCambiando] = useState(false);
@@ -167,9 +173,12 @@ export default function NavBar({ profile, children }) {
     ...(rol === "admin" ? [["/reportes", "Reportes", "reportes"]] : []),
     ...(rol === "admin" || rol === "logistica" ? [["/admin", "Administración", "admin"]] : []),
   ];
+  // Sugerencias: para todos los usuarios, al final del menú (lleva la pantalla desde donde se abrió).
+  const hrefDe = (href) => (href === "/sugerencias" && pathname !== "/sugerencias" ? `/sugerencias?desde=${encodeURIComponent(pathname || "")}` : href);
+  if (rol) items.push(["/sugerencias", "Sugerencias", "sugerencias"]);
   // Secciones del menú (solo títulos; los permisos de cada entrada no cambian).
-  const GRUPO = { "/inicio": "Operación", "/generar": "Operación", "/ordenes": "Operación", "/pedidos": "Operación", "/mis-pedidos": "Operación", "/solicitudes": "Operación", "/pedido-interno": "Operación", "/traslados": "Operación", "/historial": "Operación", "/conformes": "Operación", "/stock": "Stock", "/calidad": "Stock", "/talonarios": "Fiscal", "/cot": "Fiscal", "/despachos": "Análisis", "/movimientos": "Análisis", "/graneles": "Análisis", "/calculadora": "Análisis", "/reportes": "Análisis" };
-  const ORDEN_GRUPOS = ["Operación", "Stock", "Fiscal", "Análisis", "Configuración"];
+  const GRUPO = { "/inicio": "Operación", "/generar": "Operación", "/ordenes": "Operación", "/pedidos": "Operación", "/mis-pedidos": "Operación", "/solicitudes": "Operación", "/pedido-interno": "Operación", "/traslados": "Operación", "/historial": "Operación", "/conformes": "Operación", "/stock": "Stock", "/calidad": "Stock", "/talonarios": "Fiscal", "/cot": "Fiscal", "/despachos": "Análisis", "/movimientos": "Análisis", "/graneles": "Análisis", "/calculadora": "Análisis", "/reportes": "Análisis", "/sugerencias": "Ayuda" };
+  const ORDEN_GRUPOS = ["Operación", "Stock", "Fiscal", "Análisis", "Configuración", "Ayuda"];
   const grupoDe = (href) => GRUPO[href] || "Configuración";
   const secciones = ORDEN_GRUPOS.map((g) => [g, items.filter((it) => grupoDe(it[0]) === g)]).filter(([, its]) => its.length);
   // Franja con la planta en la que se está trabajando (color por empresa, para no emitir en la planta equivocada).
@@ -251,7 +260,7 @@ export default function NavBar({ profile, children }) {
             return (
               <Link
                 key={href}
-                href={href}
+                href={hrefDe(href)}
                 title={plegado ? label : undefined}
                 className={`relative flex items-center gap-3 ${plegado ? "justify-center px-0 py-2" : "px-3 py-1.5"} rounded-md text-[13.5px] font-medium whitespace-nowrap transition ${
                   activo ? "bg-emerald-600 text-white shadow-sm" : "text-stone-300 hover:bg-ink-700 hover:text-white"
@@ -315,9 +324,9 @@ export default function NavBar({ profile, children }) {
                   <div key={g}>
                     <div className="px-4 pt-3 pb-1 text-[11px] uppercase tracking-[0.08em] text-stone-500 font-semibold">{g}</div>
                 {its.map(([href, label, icono]) => {
-                  const n = icono === "traslados" ? pendientes : icono === "cot" ? avisoCot : icono === "talonarios" ? avisoTal : icono === "conformes" ? avisoConf : icono === "ordenes" ? avisoOc : icono === "pedidos" ? avisoPu : 0;
+                  const n = icono === "traslados" ? pendientes : icono === "cot" ? avisoCot : icono === "talonarios" ? avisoTal : icono === "conformes" ? avisoConf : icono === "ordenes" ? avisoOc : icono === "pedidos" ? avisoPu : icono === "sugerencias" ? avisoSug : 0;
                   return (
-                    <Link key={href} href={href} className={`flex items-center gap-3 px-4 py-3.5 rounded-md text-[16px] font-medium ${pathname === href ? "bg-emerald-600 text-white" : "text-stone-200 active:bg-ink-700"}`}>
+                    <Link key={href} href={hrefDe(href)} className={`flex items-center gap-3 px-4 py-3.5 rounded-md text-[16px] font-medium ${pathname === href ? "bg-emerald-600 text-white" : "text-stone-200 active:bg-ink-700"}`}>
                       <Icono d={ICONOS[icono]} />
                       {label}
                       {n > 0 && <span className="ml-auto text-[12px] font-semibold bg-amber-400 text-ink-900 rounded-full px-2 min-w-[20px] text-center">{n}</span>}
