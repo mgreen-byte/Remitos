@@ -153,7 +153,7 @@ function Calculadora({ profile }) {
             {ve && res.detalle && (
               <div className="text-[12.5px] text-stone-600 pt-1 border-t border-emerald-200 mt-2">
                 {res.detalle.modo === "tarifario" ? `${res.detalle.tarifario}: ${pesos(res.detalle.valor)}/tn × ${Number(res.detalle.aforo_tn).toLocaleString("es-AR", { maximumFractionDigits: 2 })} tn (aforo mín. ${res.detalle.aforo_min ?? "—"} tn)`
-                  : res.detalle.modo === "km" ? `${pesos(res.detalle.valor)}/km × ${fmtNum(res.km)} km` : `Importe fijo ${pesos(res.detalle.valor)}`}
+                  : `${res.detalle.tarifario ? `${res.detalle.tarifario}: ` : ""}${res.detalle.modo === "km" ? `${pesos(res.detalle.valor)}/km × ${fmtNum(res.km)} km` : `importe fijo ${pesos(res.detalle.valor)}`}`}
                 {Number(res.detalle.descuento_pct) > 0 ? ` · descuento ${res.detalle.descuento_pct} %` : ""}{res.camiones > 1 ? ` · × ${res.camiones} camiones` : ""}
               </div>
             )}
@@ -169,16 +169,18 @@ function ConfigEquipos({ onCambio }) {
   const [filas, setFilas] = useState([]);
   const [tipos, setTipos] = useState([]);
   const [tarifarios, setTarifarios] = useState([]);
+  const [tarifas, setTarifas] = useState([]);
   const [edit, setEdit] = useState(null);
   const [msg, setMsg] = useState("");
   const cargar = async () => {
-    const [e, t, r] = await Promise.all([
+    const [e, t, r, ta] = await Promise.all([
       supabase.from("calc_equipos").select("*"),
       supabase.from("tipos_unidad").select("id, nombre, orden, activo").order("orden").order("nombre"),
       supabase.from("tarifarios").select("id, nombre").order("nombre"),
+      supabase.from("tarifas").select("id, nombre, modo, valor, activa, vigente_desde").order("nombre"),
     ]);
     if (e.error) return setMsg(friendlyError(e.error));
-    setFilas(e.data || []); setTipos(t.data || []); setTarifarios(r.data || []);
+    setFilas(e.data || []); setTipos(t.data || []); setTarifarios(r.data || []); setTarifas(ta.data || []);
   };
   useEffect(() => { cargar(); }, []);
   const nom = (id, xs) => xs.find((x) => x.id === id)?.nombre || "—";
@@ -189,9 +191,9 @@ function ConfigEquipos({ onCambio }) {
     const d = edit;
     if (!d.tipo_unidad_id) return setMsg("Elegí el tipo de equipo.");
     if (d.modo === "tarifario" && !d.tarifario_id) return setMsg("Elegí el tarifario.");
-    if (d.modo !== "tarifario" && aNum(d.valor) === "") return setMsg(d.modo === "km" ? "Falta el $ por km." : "Falta el importe fijo.");
+    if (d.modo !== "tarifario" && !d.tarifa_id && aNum(d.valor) === "") return setMsg(d.modo === "km" ? "Elegí una tarifa por km o escribí el $ por km." : "Elegí una tarifa fija o escribí el importe.");
     const n = (v) => (aNum(v) === "" ? null : Number(aNum(v)));
-    const fila = { tipo_unidad_id: d.tipo_unidad_id, modo: d.modo, tarifario_id: d.modo === "tarifario" ? d.tarifario_id : null, valor: d.modo === "tarifario" ? null : n(d.valor), aforo_tn: d.modo === "tarifario" ? n(d.aforo_tn) : null, descuento_pct: n(d.descuento_pct) || 0, activo: d.activo, updated_at: new Date().toISOString() };
+    const fila = { tipo_unidad_id: d.tipo_unidad_id, modo: d.modo, tarifario_id: d.modo === "tarifario" ? d.tarifario_id : null, tarifa_id: d.modo !== "tarifario" && d.tarifa_id ? d.tarifa_id : null, valor: d.modo === "tarifario" || d.tarifa_id ? null : n(d.valor), aforo_tn: d.modo === "tarifario" ? n(d.aforo_tn) : null, descuento_pct: n(d.descuento_pct) || 0, activo: d.activo, updated_at: new Date().toISOString() };
     if ([fila.valor, fila.aforo_tn, fila.descuento_pct].some((x) => x != null && isNaN(x))) return setMsg("Escribí solo números en importes, aforo y descuento.");
     const { error } = d.id ? await supabase.from("calc_equipos").update(fila).eq("id", d.id) : await supabase.from("calc_equipos").insert(fila);
     if (error) return setMsg(friendlyError(error));
@@ -199,23 +201,32 @@ function ConfigEquipos({ onCambio }) {
   };
   const borrar = async (id) => { const { error } = await supabase.from("calc_equipos").delete().eq("id", id); if (error) return setMsg(friendlyError(error)); setEdit(null); cargar(); onCambio(); };
 
-  const descr = (f) => (f.modo === "tarifario" ? `${nom(f.tarifario_id, tarifarios)} · aforo mín. ${f.aforo_tn ?? "—"} tn` : f.modo === "km" ? `${pesos(f.valor)} por km` : `${pesos(f.valor)} por viaje`) + (Number(f.descuento_pct) ? ` · desc. ${f.descuento_pct} %` : "");
+  const tarifaDe = (id) => tarifas.find((t) => t.id === id);
+  const descr = (f) => {
+    if (f.modo === "tarifario") return `${nom(f.tarifario_id, tarifarios)} · aforo mín. ${f.aforo_tn ?? "—"} tn` + (Number(f.descuento_pct) ? ` · desc. ${f.descuento_pct} %` : "");
+    const t = f.tarifa_id ? tarifaDe(f.tarifa_id) : null;
+    const v = t ? t.valor : f.valor;
+    return (t ? `${t.nombre}${t.activa ? "" : " (INACTIVA)"} · ` : "") + (f.modo === "km" ? `${pesos(v)} por km` : `${pesos(v)} por viaje`) + (Number(f.descuento_pct) ? ` · desc. ${f.descuento_pct} %` : "");
+  };
   return (
     <section className="rounded-lg border border-violet-200 bg-violet-50/40 p-4 space-y-3">
-      <div className="flex items-center gap-2"><div className="text-[14px] font-semibold text-violet-900">Equipos y tarifas (solo Admin)</div><button onClick={() => setEdit({ modo: "tarifario", tipo_unidad_id: "", tarifario_id: "", valor: "", aforo_tn: "", descuento_pct: "", activo: true })} disabled={!libres.length} className="ml-auto px-3 py-1 rounded-md border border-violet-600 text-violet-800 bg-white text-[12.5px] disabled:opacity-50">+ Equipo</button></div>
-      <p className="text-[12px] text-stone-500">Los equipos salen de Administración → Tipos de unidad. Tarifario: $/tn del km más cercano × el mayor entre el aforo mínimo y los kg. El solicitante solo ve el nombre del equipo y el precio final.</p>
+      <div className="flex items-center gap-2"><div className="text-[14px] font-semibold text-violet-900">Equipos y tarifas (solo Admin)</div><button onClick={() => setEdit({ modo: "tarifario", tipo_unidad_id: "", tarifario_id: "", tarifa_id: "", valor: "", aforo_tn: "", descuento_pct: "", activo: true })} disabled={!libres.length} className="ml-auto px-3 py-1 rounded-md border border-violet-600 text-violet-800 bg-white text-[12.5px] disabled:opacity-50">+ Equipo</button></div>
+      <p className="text-[12px] text-stone-500">Los equipos salen de Administración → Tipos de unidad. Tarifario: $/tn del km más cercano × el mayor entre el aforo mínimo y los kg. $ por km o fijo: elegí una de las tarifas activas (se usa su valor actual) o escribí el valor. El solicitante solo ve el nombre del equipo y el precio final.</p>
       <div className="rounded-md border border-stone-200 bg-white divide-y divide-stone-100">
         {!filas.length && <div className="px-3 py-3 text-[13px] text-stone-500">Todavía no hay equipos.</div>}
-        {filas.map((f) => <button key={f.id} onClick={() => setEdit({ ...f, valor: f.valor ?? "", aforo_tn: f.aforo_tn ?? "", descuento_pct: f.descuento_pct ?? "" })} className={`w-full text-left px-3 py-2 text-[13px] hover:bg-violet-50 ${f.activo ? "" : "text-stone-400"}`}><b>{nom(f.tipo_unidad_id, tipos)}</b> <span className="text-stone-600">· {descr(f)}</span>{!f.activo && " · inactivo"}</button>)}
+        {filas.map((f) => <button key={f.id} onClick={() => setEdit({ ...f, tarifa_id: f.tarifa_id || "", valor: f.valor ?? "", aforo_tn: f.aforo_tn ?? "", descuento_pct: f.descuento_pct ?? "" })} className={`w-full text-left px-3 py-2 text-[13px] hover:bg-violet-50 ${f.activo ? "" : "text-stone-400"}`}><b>{nom(f.tipo_unidad_id, tipos)}</b> <span className="text-stone-600">· {descr(f)}</span>{!f.activo && " · inactivo"}</button>)}
       </div>
       {edit && (
         <div className="rounded-md border border-stone-300 bg-white p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[13px]">
           <div className="col-span-2"><label className={lab}>Tipo de equipo</label><select value={edit.tipo_unidad_id} disabled={!!edit.id} onChange={(e) => setEdit({ ...edit, tipo_unidad_id: e.target.value })} className={inp}><option value="">Elegí…</option>{(edit.id ? tipos.filter((t) => t.id === edit.tipo_unidad_id) : libres).map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}</select></div>
-          <div className="col-span-2"><label className={lab}>Cómo se calcula</label><select value={edit.modo} onChange={(e) => setEdit({ ...edit, modo: e.target.value })} className={inp}><option value="tarifario">Tarifario por km ($/tn × aforo)</option><option value="km">$ por km</option><option value="fijo">Importe fijo por viaje</option></select></div>
+          <div className="col-span-2"><label className={lab}>Cómo se calcula</label><select value={edit.modo} onChange={(e) => setEdit({ ...edit, modo: e.target.value, tarifa_id: "" })} className={inp}><option value="tarifario">Tarifario por km ($/tn × aforo)</option><option value="km">$ por km</option><option value="fijo">Importe fijo por viaje</option></select></div>
           {edit.modo === "tarifario" ? <>
             <div className="col-span-2"><label className={lab}>Tarifario</label><select value={edit.tarifario_id || ""} onChange={(e) => setEdit({ ...edit, tarifario_id: e.target.value })} className={inp}><option value="">Elegí…</option>{tarifarios.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}</select></div>
             <div><label className={lab}>Aforo mínimo (tn)</label><input value={edit.aforo_tn} onChange={(e) => setEdit({ ...edit, aforo_tn: e.target.value })} inputMode="decimal" placeholder="Ej. 28" className={`${inp} text-right`} /></div>
-          </> : <div className="col-span-3"><label className={lab}>{edit.modo === "km" ? "$ por km" : "$ por viaje"}</label><input value={edit.valor} onChange={(e) => setEdit({ ...edit, valor: e.target.value })} inputMode="decimal" className={`${inp} text-right`} /></div>}
+          </> : <>
+            <div className="col-span-2"><label className={lab}>{edit.modo === "km" ? "Tarifa por km" : "Tarifa fija"} (activas)</label><select value={edit.tarifa_id || ""} onChange={(e) => setEdit({ ...edit, tarifa_id: e.target.value })} className={inp}><option value="">Escribir el valor a mano</option>{tarifas.filter((t) => t.modo === edit.modo && (t.activa || t.id === edit.tarifa_id)).map((t) => <option key={t.id} value={t.id}>{t.nombre} · {pesos(t.valor)}{edit.modo === "km" ? "/km" : ""}{t.activa ? "" : " (inactiva)"}</option>)}</select></div>
+            {!edit.tarifa_id && <div><label className={lab}>{edit.modo === "km" ? "$ por km" : "$ por viaje"}</label><input value={edit.valor} onChange={(e) => setEdit({ ...edit, valor: e.target.value })} inputMode="decimal" className={`${inp} text-right`} /></div>}
+          </>}
           <div><label className={lab}>Descuento %</label><input value={edit.descuento_pct} onChange={(e) => setEdit({ ...edit, descuento_pct: e.target.value })} inputMode="decimal" placeholder="0" className={`${inp} text-right`} /></div>
           <label className="col-span-2 sm:col-span-4 flex items-center gap-1.5"><input type="checkbox" checked={edit.activo} onChange={(e) => setEdit({ ...edit, activo: e.target.checked })} /> Activo (aparece en la calculadora)</label>
           <div className="col-span-2 sm:col-span-4 flex gap-2">
