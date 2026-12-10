@@ -113,7 +113,15 @@ function OrdenesInner({ profile }) {
     setPlantas(pl.data || []);
     cargarFaltaConf();
     cargarAvisos();
+    cargarTransAsig();
   }, []);
+  // Transporte asignado por Logística (la planta lo ve apenas se asigna, antes de que cargue la unidad)
+  const [transAsig, setTransAsig] = useState({});
+  const cargarTransAsig = async () => {
+    const { data, error } = await supabase.from("pedidos_unidad").select("orden_id, estado, unidad_at, transportista:transportistas(nombre)").not("orden_id", "is", null).in("estado", ["asignado", "aceptado"]).limit(3000);
+    if (error) return;
+    setTransAsig(Object.fromEntries((data || []).map((x) => [x.orden_id, x])));
+  };
   // Último aviso por correo de cada orden y planta (para el chip "sin avisar / cambió")
   const [avisos, setAvisos] = useState({});
   const cargarAvisos = async () => {
@@ -1134,9 +1142,14 @@ function OrdenesInner({ profile }) {
                     {badgeCarga(o, ls)}
                     {poderAdmin && estadoAviso(o, ls) === "sin" && <span className="text-[11px] font-medium border rounded px-1.5 py-0.5 bg-amber-50 text-amber-800 border-amber-300">✉ sin avisar</span>}
                     {poderAdmin && estadoAviso(o, ls) === "cambio" && <span className="text-[11px] font-medium border rounded px-1.5 py-0.5 bg-red-50 text-red-700 border-red-300">✉ cambió, reavisar</span>}
+                    {o.estado === "activa" && transAsig[o.id]?.transportista?.nombre && !(o.chasis || o.chofer?.nombre) && (
+                      <span className={`text-[11px] font-medium border rounded px-1.5 py-0.5 ${transAsig[o.id].estado === "aceptado" ? "bg-sky-50 text-sky-800 border-sky-300" : "bg-stone-50 text-stone-600 border-stone-300 border-dashed"}`} title={transAsig[o.id].estado === "aceptado" ? "El transporte aceptó; todavía no cargó chofer y camión" : "Asignado por Logística; el transporte todavía no confirmó"}>
+                        🚚 {transAsig[o.id].transportista.nombre} · {transAsig[o.id].estado === "aceptado" ? "confirmado, falta la unidad" : "asignado, sin confirmar"}
+                      </span>
+                    )}
                     {(o.chasis || o.chofer?.nombre) && o.estado === "activa" && (
                       <span className="text-[11px] font-medium border rounded px-1.5 py-0.5 bg-stone-50 text-stone-700 border-stone-300" title={[o.transportista?.nombre, o.chofer?.nombre].filter(Boolean).join(" · ")}>
-                        🚚 {o.chasis || o.chofer?.nombre}
+                        🚚 {[o.transportista?.nombre, o.chasis || o.chofer?.nombre].filter(Boolean).join(" · ")}
                       </span>
                     )}
                     {faltaConf[o.id] > 0 && o.estado !== "anulada" && (

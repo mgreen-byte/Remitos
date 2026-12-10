@@ -85,7 +85,7 @@ export default function ViajeChofer({ params }) {
     <div className="min-h-screen bg-stone-100">
       <header className="bg-[#0d1a14] border-b-4 border-emerald-600 px-4 py-3 flex items-center justify-between">
         <img src="/logo-blanco.png" alt="Stine" className="h-8 w-auto" />
-        <span className="text-emerald-200 text-[13px]">Viaje del chofer</span>
+        <a href="/ayuda/chofer" className="text-emerald-100 text-[13px] border border-emerald-400/60 rounded-full px-3 py-1">¿Cómo se usa?</a>
       </header>
       <main className="max-w-xl mx-auto px-3 py-4 space-y-3">{hijos}</main>
     </div>
