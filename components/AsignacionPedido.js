@@ -1,5 +1,6 @@
 "use client";
 import OpcionesTipoUnidad from "@/components/OpcionesTipoUnidad";
+import { PanelViaje } from "@/components/RecorridoViaje";
 // Pedido de unidad de una orden (Admin y Logística): asignar / reasignar el transporte del portal, avisarle por Outlook,
 // marcar "Retira el cliente" y cargar la unidad en nombre del transporte. Se usa en Pedidos de unidad y dentro de la orden.
 import { useCallback, useEffect, useState } from "react";
@@ -105,6 +106,7 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
   const quitar = async () => { if (interno ? await rpc("quitar_interno", { p_id: orden.id }) : await rpc("quitar_pedido", { p_orden: orden.id })) listo(); };
   const desestimar = async (v) => { if (await rpc("desestimar_pedidos", { p_ordenes: [orden.id], p_valor: v })) listo(); };
   const retira = async (v) => { if (await rpc("fijar_retira_cliente", { p_orden: orden.id, p_valor: v })) listo(); };
+  const [verViaje, setVerViaje] = useState(false);
   const avisar = async (web) => {
     const t = transportes.find((x) => x.id === p?.transportista_id);
     const m = interno
@@ -160,10 +162,12 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
       <div className={conTitulo ? "px-3 py-2.5 space-y-2" : "space-y-2"}>
         {vjComp && (
           <div className="text-[12.5px] rounded-md border border-indigo-200 bg-indigo-50 text-indigo-900 px-2.5 py-1.5 flex flex-wrap items-center gap-2">
-            <span>🔗 <b>Viaje compartido</b> con {vjComp.otros.join(", ")}: lo que hagas acá se copia {vjComp.otros.length > 1 ? "a los otros pedidos" : "al otro pedido"}. Avisale al transporte en cada uno.</span>
+            <span>🔗 <b>Viaje compartido</b> con {vjComp.otros.join(", ")}: lo que hagas acá se copia {vjComp.otros.length > 1 ? "a los otros pedidos" : "al otro pedido"}. El chofer recibe un solo link con todo el recorrido. Avisale al transporte en cada pedido.</span>
+            <button onClick={() => setVerViaje((v) => !v)} className="text-[12px] text-indigo-800 underline">{verViaje ? "Ocultar recorrido del viaje" : "Recorrido del viaje"}</button>
             {onSeparar && <button onClick={() => onSeparar(vjComp)} className="text-[12px] text-indigo-800 underline">Separar</button>}
           </div>
         )}
+        {vjComp && verViaje && <PanelViaje viajeId={vjComp.viaje} />}
         {orden.pedido_desestimado_at && !orden.retira_cliente && est === "desestimado" ? (
           <div className="text-[12.5px] text-stone-600 flex flex-wrap items-center gap-2">
             <span>Desestimado: no se pide unidad por la plataforma{orden.pedido_desestimado_por ? ` (lo marcó ${orden.pedido_desestimado_por}, ${fh(orden.pedido_desestimado_at)})` : ""}.</span>

@@ -8,6 +8,7 @@ import { confirmar } from "@/lib/confirmar";
 import { fmtFecha } from "@/lib/util";
 import PedidoUnidad from "@/components/PedidoUnidad";
 import RecorridoInterno from "@/components/RecorridoInterno";
+import RecorridoViaje from "@/components/RecorridoViaje";
 import { observarTablas } from "@/lib/tablaMovil";
 import { ubicacion, horaCorta } from "@/lib/seguimiento";
 
@@ -32,10 +33,11 @@ export default function ViajeChofer({ params }) {
   useEffect(() => observarTablas(), []);
 
   const marcar = async (paso) => {
-    if (paso === "entrega" && !(d.conformes || []).length && !(await confirmar("Todavía no subiste la foto del remito firmado. ¿Marcar entregado igual?", { aceptar: "Marcar entregado", cancelar: "Subir la foto" }))) return;
-    if (paso === "entrega" && (d.conformes || []).length && !(await confirmar("¿Confirmás que entregaste? Después de esto el link deja de funcionar.", { aceptar: "Sí, entregué" }))) return;
+    const confs = d.tipo === "viaje" ? (d.miembros || []).flatMap((m) => m.conformes || []) : d.conformes || [];
+    if (paso === "entrega" && !confs.length && !(await confirmar("Todavía no subiste la foto del remito firmado. ¿Marcar entregado igual?", { aceptar: "Marcar entregado", cancelar: "Subir la foto" }))) return;
+    if (paso === "entrega" && confs.length && !(await confirmar("¿Confirmás que entregaste? Después de esto el link deja de funcionar.", { aceptar: "Sí, entregué" }))) return;
     setGuardando(true);
-    const { error: e } = await supabase.rpc("chofer_marcar", { p_token: token, p_paso: paso });
+    const { error: e } = d.tipo === "viaje" && paso === "entrega" ? await supabase.rpc("chofer_entregar_viaje", { p_token: token }) : await supabase.rpc("chofer_marcar", { p_token: token, p_paso: paso });
     setGuardando(false);
     if (e) return setAviso({ e: true, t: e.message });
     setAviso({ t: paso === "salida" ? "Listo: quedó marcado que saliste." : "¡Gracias! Quedó marcado como entregado." });
@@ -67,7 +69,9 @@ export default function ViajeChofer({ params }) {
     setSubiendo(true); setAviso(null);
     let ok = 0;
     for (const f of files) {
-      const r = await subirConforme({ tipo: "chofer", token, pedido_id: d.pedido.id, ...(destino ? { parada: destino.paso.clave, parada_nombre: destino.paso.nombre } : {}) }, f);
+      const cg = destino?.grupo ? destino.grupo.comps.find((c) => !c.entregado) || destino.grupo.comps[0] : null;
+      const pid = cg ? cg.pedido_id : d.tipo === "viaje" ? (d.miembros.find((m) => !m.pedido?.entrega_at) || d.miembros[0]).pedido.id : d.pedido.id;
+      const r = await subirConforme({ tipo: "chofer", token, pedido_id: pid, viaje: d.tipo === "viaje", ...(cg ? { parada: cg.clave, parada_nombre: cg.nombre } : destino?.paso ? { parada: destino.paso.clave, parada_nombre: destino.paso.nombre } : {}) }, f);
       if (r.error) { setAviso({ e: true, t: r.error }); break; }
       ok++;
     }
@@ -76,10 +80,33 @@ export default function ViajeChofer({ params }) {
     if (archivo.current) archivo.current.value = "";
     if (!ok) return;
     setAviso({ t: ok === 1 ? "Foto subida. ¡Gracias!" : `${ok} archivos subidos. ¡Gracias!` });
-    if (destino?.ndesc != null) await enviarMarca(destino.paso, "fin", destino.ndesc);
+    if (destino?.grupo && destino.marcar) await enviarGrupo(destino.grupo, "fin");
+    else if (destino?.ndesc != null) await enviarMarca(destino.paso, "fin", destino.ndesc);
     else cargar();
   };
   const fotoDe = (paso) => { fotoPara.current = { paso, ndesc: null }; camara.current?.click(); };
+
+  // ── Viaje compartido: una parada puede ser de varios pedidos ──
+  const itemsDe = (g) => g.comps.filter((c) => !c.entregado).map((c) => ({ pedido: c.pedido_id, parada: c.clave, nombre: c.nombre, tipo: c.tipo, descargas: c.ndesc }));
+  const marcarGrupo = async (g, evento) => {
+    const hayFoto = (d.miembros || []).some((m) => (m.conformes || []).some((f) => g.comps.some((c) => c.pedido_id === m.pedido?.id && c.clave === f.parada)));
+    if (evento === "fin" && g.tipo === "descarga" && !hayFoto) {
+      if (await confirmar(`Antes de marcar, sacale una foto al remito firmado de ${g.comps[0].nombre}.`, { aceptar: "📷 Sacar foto", cancelar: "Marcar sin foto" })) {
+        fotoPara.current = { grupo: g, marcar: true };
+        camara.current?.click();
+        return;
+      }
+    }
+    await enviarGrupo(g, evento);
+  };
+  const enviarGrupo = async (g, evento) => {
+    const u = evento === "deshacer" ? null : await ubicacion();
+    const { data, error: e } = await supabase.rpc("chofer_marcar_viaje", { p_token: token, p_items: itemsDe(g), p_evento: evento, p_lat: u?.lat ?? null, p_lng: u?.lng ?? null, p_precision: u?.precision ?? null });
+    if (e) return setAviso({ e: true, t: e.message });
+    setAviso(data?.todo ? { t: "¡Listo! Terminaste todas las descargas: el viaje quedó entregado. Gracias." } : data?.finalizados ? { t: "Pedido entregado. Seguí con las otras paradas." } : evento === "deshacer" ? { t: "Marca borrada." } : { t: `Marcado ${horaCorta(new Date())}.` });
+    cargar();
+  };
+  const fotoGrupo = (g) => { fotoPara.current = { grupo: g, marcar: false }; camara.current?.click(); };
 
   const marco = (hijos) => (
     <div className="min-h-screen bg-stone-100">
@@ -98,6 +125,51 @@ export default function ViajeChofer({ params }) {
   if (d.estado === "anulado") return cartel("Este link ya no está activo", "Pedile el link nuevo al transporte.");
   if (d.estado === "no_vigente") return cartel("Este viaje ya no está vigente", "Consultá con el transporte.");
   if (d.estado !== "ok") return cartel("Link no válido", "Revisá que esté completo o pedile el link de nuevo al transporte.");
+
+  const archivos = (
+    <>
+      <input ref={camara} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => subir([...e.target.files])} />
+      <input ref={archivo} type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={(e) => subir([...e.target.files])} />
+      {subiendo && <div className="text-[13.5px] text-stone-600">Subiendo foto…</div>}
+      {aviso && <div className={`text-[13.5px] font-medium ${aviso.e ? "text-red-700" : "text-emerald-700"}`}>{aviso.t}</div>}
+    </>
+  );
+  if (d.tipo === "viaje") {
+    const ms = d.miembros || [];
+    const o1 = (ms.find((m) => !m.pedido?.entrega_at) || ms[0])?.orden || {};
+    const salida = ms.map((m) => m.pedido?.salida_at).filter(Boolean).sort()[0];
+    const fechas = [...new Set(ms.map((m) => m.orden?.fecha_carga).filter(Boolean))].sort();
+    const horas = ms.map((m) => (m.interno ? m.interno.hora : m.orden?.hora_presentacion)).filter(Boolean).map((h) => String(h).slice(0, 5)).sort();
+    const sueltos = ms.flatMap((m) => (m.conformes || []).filter((c) => !c.parada));
+    return marco(<>
+      <section className="rounded-lg bg-white border border-stone-200 p-4 space-y-1.5">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <h1 className="text-[18px] font-bold text-stone-900">{ms.map((m) => m.orden?.numero).join(" + ")}</h1>
+          <span className={`text-[12px] font-medium rounded px-1.5 py-0.5 ${salida ? "bg-indigo-100 text-indigo-800" : "bg-emerald-100 text-emerald-800"}`}>{salida ? "En viaje" : "Programado"}</span>
+        </div>
+        <div className="text-[13px] text-indigo-800">🔗 Viaje compartido: {ms.length} pedidos en el mismo camión.</div>
+        <div className="text-[15px]"><span className="text-stone-500">Carga:</span> <b>{fechas.length ? fechas.map((f) => fmtFecha(f)).join(" / ") : "a definir"}</b>{horas.length ? <> · presentarse <b>{horas[0]} hs</b></> : null}</div>
+        <div className="text-[13.5px] text-stone-600">{[d.transporte, o1.chofer?.nombre, [o1.chasis, o1.acoplado].filter(Boolean).join(" / "), ms[0]?.pedido?.tipo_equipo || o1.tipo_unidad].filter(Boolean).join(" · ")}</div>
+        {ms.filter((m) => m.orden?.observaciones_deposito).map((m) => <div key={m.mid} className="text-[13.5px] bg-sky-50 border border-sky-200 rounded px-2 py-1"><b>{m.orden.numero}:</b> {m.orden.observaciones_deposito}</div>)}
+      </section>
+      <section className="rounded-lg bg-white border border-stone-200 p-4 space-y-2">
+        <div className="text-[14px] font-medium text-stone-800">Cómo usarlo</div>
+        <div className="text-[13px] text-stone-600">Seguí las paradas en este orden. En cada una marcá <b>Llegué</b> al llegar y <b>Ya cargué</b> / <b>Descargué</b> al terminar. En cada descarga sacale una foto al remito firmado. Cada pedido queda entregado cuando terminás sus descargas.</div>
+        {salida && <div className="text-[13px] text-indigo-800">En viaje desde {fh(salida)}</div>}
+        {archivos}
+      </section>
+      <section className="rounded-lg bg-white border border-stone-200 p-3">
+        <div className="text-[14px] font-medium text-stone-800 mb-2 px-1">Recorrido, en este orden</div>
+        <RecorridoViaje data={d} modo="chofer" onMarcar={marcarGrupo} onFoto={fotoGrupo} />
+      </section>
+      <section className="rounded-lg bg-white border border-stone-200 p-4 space-y-2 text-[13px]">
+        <div className="text-stone-600">¿Otro papel del viaje (remito sin parada, ticket de balanza)? {sueltos.length > 0 && <span className="text-emerald-800">✓ {sueltos.length} subido(s)</span>}</div>
+        <button type="button" disabled={subiendo} onClick={() => { fotoPara.current = null; archivo.current?.click(); }} className="px-3 py-2 rounded-md border border-stone-300 bg-white disabled:opacity-60">Adjuntar foto o PDF</button>
+        <div className="pt-2 border-t border-stone-100"><button type="button" disabled={guardando} onClick={() => marcar("entrega")} className="text-[12.5px] text-stone-500 underline">No puedo marcar las paradas: marcar todo el viaje como entregado</button></div>
+      </section>
+      <p className="text-center text-[11.5px] text-stone-400 pb-4">Link personal del viaje: no lo compartas. Deja de funcionar cuando se entregan todos los pedidos.</p>
+    </>);
+  }
 
   const o = d.orden, p = d.pedido, pi = d.interno;
   const hora = pi ? pi.hora : o.hora_presentacion;

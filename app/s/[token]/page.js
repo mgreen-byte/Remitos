@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { fmtFecha } from "@/lib/util";
 import PedidoUnidad from "@/components/PedidoUnidad";
 import RecorridoInterno from "@/components/RecorridoInterno";
+import RecorridoViaje from "@/components/RecorridoViaje";
 import { observarTablas } from "@/lib/tablaMovil";
 
 const fh = (x) => new Date(x).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) + " hs";
@@ -50,6 +51,32 @@ export default function SeguimientoViaje({ params }) {
   if (d.estado === "no_vigente") return cartel("Este viaje ya no está vigente", "Consultá con quien te envió el link.");
   if (d.estado !== "ok") return cartel("Link no válido", "Revisá que esté completo o pedí el link de nuevo.");
 
+  if (d.tipo === "viaje") {
+    const ms = d.miembros || [];
+    const o1 = (ms.find((m) => !m.pedido?.entrega_at) || ms[0])?.orden || {};
+    const salida = ms.map((m) => m.pedido?.salida_at).filter(Boolean).sort()[0];
+    const ult = ms.flatMap((m) => m.marcas || []).sort((a, b) => new Date(b.at) - new Date(a.at))[0];
+    const fechas = [...new Set(ms.map((m) => m.orden?.fecha_carga).filter(Boolean))].sort();
+    return marco(<>
+      <section className="rounded-lg bg-white border border-stone-200 p-4 space-y-1.5">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <h1 className="text-[18px] font-bold text-stone-900">{ms.map((m) => m.orden?.numero).join(" + ")}</h1>
+          <span className={`text-[12px] font-medium rounded px-1.5 py-0.5 ${salida ? "bg-indigo-100 text-indigo-800" : "bg-emerald-100 text-emerald-800"}`}>{salida ? "En viaje" : "Programado"}</span>
+        </div>
+        <div className="text-[15px]"><span className="text-stone-500">Carga:</span> <b>{fechas.length ? fechas.map((f) => fmtFecha(f)).join(" / ") : "a definir"}</b></div>
+        <div className="text-[13.5px] text-stone-600">{[d.transporte, o1.chofer?.nombre, [o1.chasis, o1.acoplado].filter(Boolean).join(" / "), o1.tipo_unidad].filter(Boolean).join(" · ")}</div>
+        {salida && <div className="text-[13px] text-indigo-800">En viaje desde {fh(salida)}</div>}
+        {ult && <div className="text-[13px] text-stone-600">Último movimiento: {fh(ult.at)}</div>}
+      </section>
+      <section className="rounded-lg bg-white border border-stone-200 p-3">
+        <div className="text-[14px] font-medium text-stone-800 mb-2 px-1">Recorrido</div>
+        <RecorridoViaje data={d} modo="publico" />
+      </section>
+      <p className="text-center text-[11.5px] text-stone-400 pb-4">
+        Solo para ver: se actualiza solo{visto ? ` (última vez ${visto.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })})` : ""}. <button type="button" onClick={cargar} className="underline">Actualizar ahora</button>
+      </p>
+    </>);
+  }
   const o = d.orden, p = d.pedido, pi = d.interno;
   const hora = pi ? pi.hora : o.hora_presentacion;
   const seg = { marcas: d.marcas || [], fotos: [], puedeMarcar: false };

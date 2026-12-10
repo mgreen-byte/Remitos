@@ -263,7 +263,7 @@ function Pedidos({ profile }) {
     const asign = xs.filter((x) => (x.k === "o" ? pedidos[x.f.o.id] : x.pi.pedido)?.transportista_id);
     const nums = xs.map((x) => (x.k === "o" ? x.f.o.numero : x.pi.numero)).join(" + ");
     const ok = await confirmar(
-      `Unir en un viaje compartido\n\n${nums} van a ir en el mismo camión.\n\nLo que hagas en el pedido de unidad de uno (asignar, reasignar, cargar la unidad, aceptar / rechazar) se copia a los demás. En Movimientos cada uno queda con N° de viaje ${(1 / xs.length).toLocaleString("es-AR", { maximumFractionDigits: 2 })} y los km del más largo (se pueden editar).` + (asign.length ? "\n\nHay pedidos ya asignados: van a quedar todos con el mismo transporte y unidad, y hay que volver a avisarle al transporte de cada uno." : ""),
+      `Unir en un viaje compartido\n\n${nums} van a ir en el mismo camión.\n\nLo que hagas en el pedido de unidad de uno (asignar, reasignar, cargar la unidad, aceptar / rechazar) se copia a los demás. El chofer recibe un solo link con el recorrido completo. En Movimientos el viaje se reparte según los kg de cada pedido (se puede editar).` + (asign.length ? "\n\nHay pedidos ya asignados: van a quedar todos con el mismo transporte y unidad, y hay que volver a avisarle al transporte de cada uno." : ""),
       { aceptar: "Unir" });
     if (!ok) return;
     const { error } = await supabase.rpc("unir_viaje", { p_items: xs.map((x) => ({ k: x.k, id: x.id })) });
