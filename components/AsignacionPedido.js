@@ -42,7 +42,7 @@ const btn = "text-[12.5px] px-2.5 py-1 rounded-md border";
 
 // pedido / transportes / cc: opcionales (si no vienen, los trae). conTitulo: encabezado propio (dentro de la orden).
 // interno: pedido interno completo (pedidos_internos_lista). En ese caso "orden" se arma desde el interno.
-export default function AsignacionPedido({ orden: ordenProp, interno = null, lineas = [], plantas = [], profile, pedido: pedidoProp, transportes: transProp, cc: ccProp, onCambio, conTitulo = false }) {
+export default function AsignacionPedido({ orden: ordenProp, interno = null, lineas = [], plantas = [], profile, pedido: pedidoProp, transportes: transProp, cc: ccProp, onCambio, conTitulo = false, viaje: vjComp = null, onSeparar = null }) {
   const orden = interno
     ? { id: interno.id, numero: interno.numero, modalidad: "interno", estado: interno.estado === "confirmado" ? "activa" : interno.estado, transportista_id: interno.transportista_id, chofer: interno.chofer, chasis: interno.chasis, acoplado: interno.acoplado, tipo_unidad: null }
     : ordenProp;
@@ -110,6 +110,7 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
     const m = interno
       ? correoTransporteInterno({ pi: interno, transporte: t, cc, usuario: profile.nombre, url: `${urlBase()}/mis-pedidos` })
       : correoPedido({ orden, lineas, plantas, transporte: t, cc, usuario: profile.nombre, url: `${urlBase()}/mis-pedidos` });
+    if (vjComp && m.cuerpo) m.cuerpo = `VIAJE COMPARTIDO: va en el mismo camión que ${vjComp.otros.join(", ")} (misma unidad).\n\n` + m.cuerpo;
     if (!m.para) return setMsg({ tipo: "error", texto: `${m.nombre || "El transporte"} no tiene correos cargados (Pedidos de unidad → “Transportes del portal”).` });
     if (web) window.open(urlOutlookWeb(m), "_blank"); else window.location.href = urlOutlookApp(m);
     if (interno) await supabase.rpc("marcar_interno_avisado", { p_id: orden.id, p_a: "transporte" });
@@ -157,6 +158,12 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
         </div>
       )}
       <div className={conTitulo ? "px-3 py-2.5 space-y-2" : "space-y-2"}>
+        {vjComp && (
+          <div className="text-[12.5px] rounded-md border border-indigo-200 bg-indigo-50 text-indigo-900 px-2.5 py-1.5 flex flex-wrap items-center gap-2">
+            <span>🔗 <b>Viaje compartido</b> con {vjComp.otros.join(", ")}: lo que hagas acá se copia {vjComp.otros.length > 1 ? "a los otros pedidos" : "al otro pedido"}. Avisale al transporte en cada uno.</span>
+            {onSeparar && <button onClick={() => onSeparar(vjComp)} className="text-[12px] text-indigo-800 underline">Separar</button>}
+          </div>
+        )}
         {orden.pedido_desestimado_at && !orden.retira_cliente && est === "desestimado" ? (
           <div className="text-[12.5px] text-stone-600 flex flex-wrap items-center gap-2">
             <span>Desestimado: no se pide unidad por la plataforma{orden.pedido_desestimado_por ? ` (lo marcó ${orden.pedido_desestimado_por}, ${fh(orden.pedido_desestimado_at)})` : ""}.</span>

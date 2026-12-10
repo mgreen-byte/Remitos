@@ -1,5 +1,6 @@
 "use client";
 import OpcionesTipoUnidad from "@/components/OpcionesTipoUnidad";
+import { cargarViajes, textoViaje, tituloViaje } from "@/lib/viajes";
 // Portal de transportistas: sus pedidos de unidad. Aceptan (o rechazan) y, cuando la tienen, cargan la unidad:
 // chofer, patentes y tipo de equipo (completa el camión de la orden).
 import SubirConformeEntrega from "@/components/ConformeEntrega";
@@ -44,11 +45,13 @@ function MisPedidos({ profile }) {
   useEffect(() => { supabase.rpc("mis_choferes").then(({ data, error: e }) => { if (!e) setMisChoferes(data || []); }); }, []);
   const [orden, setOrden] = useState(() => { try { return localStorage.getItem("misPedidosOrden2") || "carga_desc"; } catch { return "carga_desc"; } });
 
+  const [viajes, setViajes] = useState({}); // viajes compartidos (mismo camión)
   const cargar = useCallback(async () => {
     const { data, error: e } = await supabase.rpc("mis_pedidos");
     setCargando(false);
     if (e) return setError(friendlyError(e));
     setLista(data || []);
+    cargarViajes(supabase).then(setViajes);
     // Remitos conformados que ya subió (si falta la migración, no rompe)
     supabase.rpc("mis_conformes_entrega").then(({ data: cs, error: e2 }) => {
       if (e2) return;
@@ -265,6 +268,7 @@ function MisPedidos({ profile }) {
                       <span className={`text-[11px] font-medium rounded px-1.5 py-0.5 truncate ${etq[1]}`}>{etq[0]}</span>
                       {pi && <span className="shrink-0 text-[10.5px] rounded px-1 py-px bg-teal-100 text-teal-800">Interno</span>}
                       {o.modalidad === "traslado" && <span className="shrink-0 text-[10.5px] rounded px-1 py-px bg-violet-100 text-violet-800">Traslado</span>}
+                      {viajes[p.orden_id ? `o:${p.orden_id}` : `i:${p.interno_id}`] && <span title={tituloViaje(viajes[p.orden_id ? `o:${p.orden_id}` : `i:${p.interno_id}`]) + ". Lo que respondas o cargues en uno vale para todos."} className="shrink-0 text-[10.5px] rounded px-1 py-px bg-indigo-100 text-indigo-800 truncate">{textoViaje(viajes[p.orden_id ? `o:${p.orden_id}` : `i:${p.interno_id}`])}</span>}
                       <span className={`ml-auto shrink-0 text-[13px] ${atras ? "text-red-700 font-semibold" : fc === hoy ? "text-emerald-700 font-semibold" : "text-stone-600"}`}>{fechaTxt}{pi ? horaTexto(pi) : ""}</span>
                     </div>
                     <div className="truncate text-[13.5px] text-stone-800 mt-0.5">{desde} <span className="text-stone-400">→</span> {hasta}</div>

@@ -390,14 +390,14 @@ function FilaLista({ x, hoyS, esAdmin, sel, alternar, onAbrir, faltan, conf, act
       <span onClick={(e) => e.stopPropagation()}>{esAdmin && <input type="checkbox" checked={sel.has(x.id)} onChange={() => alternar(x.id)} className="w-4 h-4 align-middle" />}</span>
       {/* Celular */}
       <div className="lg:hidden min-w-0">
-        <div className="flex items-center gap-2 min-w-0"><b className="shrink-0">{x.numero}</b><span className={`shrink-0 text-[11px] rounded px-1.5 py-0.5 ${ec}`}>{et}</span><span className="ml-auto shrink-0 text-[12px] text-stone-500">{x.fecha ? fmtFecha(x.fecha).slice(0, 5) : ""}{x.hora ? ` ${x.hora}` : ""}</span></div>
+        <div className="flex items-center gap-2 min-w-0"><b className="shrink-0">{x.numero}</b>{x.viaje_id && <span title="Viaje compartido (mismo camión que otro pedido)" className="shrink-0 text-[11px]">🔗</span>}<span className={`shrink-0 text-[11px] rounded px-1.5 py-0.5 ${ec}`}>{et}</span><span className="ml-auto shrink-0 text-[12px] text-stone-500">{x.fecha ? fmtFecha(x.fecha).slice(0, 5) : ""}{x.hora ? ` ${x.hora}` : ""}</span></div>
         <div className="truncate text-stone-700 text-[12.5px]">{x.origen || "—"} → {x.destino || x.clientes || "—"}</div>
         <div className="truncate text-stone-500 text-[12px]">{[x.tipo_movimiento, x.cam.transporte, falta ? "⚠ falta completar" : ""].filter(Boolean).join(" · ")}</div>
       </div>
       {/* Escritorio */}
       <span className={`hidden lg:block tabular-nums ${x.fecha === hoyS ? "text-emerald-700 font-semibold" : "text-stone-700"}`}>{x.fecha ? fmtFecha(x.fecha) : "—"}{x.hora && <span className="block text-[11.5px] text-stone-500">{x.hora} hs</span>}</span>
       <span className="hidden lg:block min-w-0">
-        <b className="block truncate">{x.numero}</b>
+        <b className="block truncate">{x.numero}{x.viaje_id && <span title="Viaje compartido (mismo camión que otro pedido)" className="ml-1 text-[11px]">🔗</span>}</b>
         <span className={`text-[10.5px] rounded px-1 py-px ${tc}`}>{x.k === "r" && x.orden_externa ? "Orden anterior" : tt}</span>
         <span className={`block truncate text-[11px] ${x.tipo_movimiento ? "text-stone-500" : "text-amber-700"}`} title={x.tipo_movimiento || ""}>{x.tipo_movimiento || "sin tipo de movimiento"}</span>
       </span>
@@ -449,7 +449,7 @@ function Planilla({ filas, onAbrir, esAdmin, plata, sel, alternar }) {
               return (
                 <tr key={x.id} onClick={() => onAbrir(x.id)} className="cursor-pointer hover:[&>td]:bg-emerald-50 [&>td]:bg-white">
                   {esAdmin && <td className="sticky left-0 z-10 border-b border-stone-100 text-center" style={{ width: 28, minWidth: 28, maxWidth: 28 }} onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(x.id)} onChange={() => alternar(x.id)} /></td>}
-                  <td className="sticky z-10 border-b border-r border-stone-200 px-2 py-1 font-semibold whitespace-nowrap" style={{ left: esAdmin ? 28 : 0 }}>{x.numero}</td>
+                  <td className="sticky z-10 border-b border-r border-stone-200 px-2 py-1 font-semibold whitespace-nowrap" style={{ left: esAdmin ? 28 : 0 }}>{x.numero}{x.viaje_id && <span title="Viaje compartido (mismo camión que otro pedido)" className="ml-1">🔗</span>}</td>
                   {COLS.map(([c, w, der]) => {
                     const v = r[c];
                     const txt = c === "Desc tarifa %" && typeof v === "number" ? `${fmtNum(v * 100)} %` : typeof v === "number" ? fmtNum(Math.round(v * 100) / 100) : v;
@@ -496,7 +496,7 @@ function Detalle({ x, profile, esAdmin, plata, tarifasL, onCerrar, listas, tipos
       <aside className="relative h-full w-full sm:max-w-[600px] bg-stone-50 shadow-2xl flex flex-col">
         <div className="px-4 py-3 border-b border-stone-200 bg-white flex items-start gap-3">
           <div className="flex-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2"><b className="text-[17px]">{x.numero}</b><span className={`text-[11px] rounded px-1.5 py-0.5 ${tc}`}>{tt}</span><span className={`text-[11.5px] font-medium rounded px-1.5 py-0.5 ${ec}`}>{et}</span></div>
+            <div className="flex flex-wrap items-center gap-2"><b className="text-[17px]">{x.numero}</b>{x.viaje_id && <span className="text-[11px] rounded px-1.5 py-0.5 bg-indigo-100 text-indigo-800">🔗 Viaje compartido: N° y km por defecto repartidos</span>}<span className={`text-[11px] rounded px-1.5 py-0.5 ${tc}`}>{tt}</span><span className={`text-[11.5px] font-medium rounded px-1.5 py-0.5 ${ec}`}>{et}</span></div>
             <div className="text-[12.5px] text-stone-500 mt-0.5">{x.tipo_movimiento || <span className="text-amber-700">sin tipo de movimiento</span>} · carga {x.fecha ? fmtFecha(x.fecha) : "—"}{x.hora ? ` ${x.hora} hs` : ""}</div>
           </div>
           {esAdmin && !editando && <button onClick={() => setEditando(true)} className="shrink-0 px-3 py-1.5 rounded-md bg-emerald-700 text-white text-[13px] font-medium">✏ Editar movimiento</button>}

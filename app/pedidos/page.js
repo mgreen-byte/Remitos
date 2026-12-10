@@ -1,5 +1,7 @@
 "use client";
 import OpcionesTipoUnidad from "@/components/OpcionesTipoUnidad";
+import { confirmar } from "@/lib/confirmar";
+import { cargarViajes, textoViaje, tituloViaje } from "@/lib/viajes";
 // Pedidos de unidad (Admin y Logística): cada orden de carga activa a clientes se asigna a uno de los
 // transportes del portal, que la acepta (cargando chofer y patentes) o la rechaza.
 import { ListaConformesEntrega } from "@/components/ConformeEntrega";
@@ -37,6 +39,7 @@ const ORDENES = {
 };
 const TABS = ["por_confirmar", "sin", "asignado", "falta_unidad", "aceptado", "en_ejecucion", "finalizado", "rechazado", "remitida", "retira", "desestimado", "cancelado"];
 const TABS_SEL = ["por_confirmar", "sin", "asignado", "rechazado", "desestimado"]; // pestañas con selección (confirmar internos / desestimar órdenes)
+const TABS_UNIR = ["todos", "sin", "asignado", "falta_unidad", "aceptado", "rechazado"]; // pestañas donde se pueden unir pedidos en un viaje
 const TIPOS = [["todos", "Todos"], ["clientes", "Clientes"], ["traslados", "Traslados"], ["internos", "Internos"]];
 // Estado del interno → pestaña
 const tabInterno = (e) => ({ pendiente: "por_confirmar", confirmado: "sin", programado: "aceptado" }[e] || e);
@@ -63,6 +66,8 @@ function Pedidos({ profile }) {
   const [internos, setInternos] = useState([]);
   const [tipo, setTipo] = useState(() => { try { return new URLSearchParams(window.location.search).get("tipo") === "interno" ? "internos" : localStorage.getItem("pedidosTipo") || "todos"; } catch { return "todos"; } });
   const [cancelarPi, setCancelarPi] = useState(null); // { id, motivo }
+  const [viajes, setViajes] = useState({}); // "o:id" / "i:id" -> { viaje, otros: [números] }
+  const puedeUnir = ["admin", "logistica"].includes(profile.rol);
   useEffect(() => {
     const ok = new URLSearchParams(window.location.search).get("ok");
     if (ok) { setMsg({ tipo: "ok", texto: `Pedido interno guardado: ${ok}.` }); setTab("por_confirmar"); }
@@ -78,6 +83,7 @@ function Pedidos({ profile }) {
       supabase.rpc("pedidos_internos_lista", { p_desde: PEDIDOS_DESDE.slice(0, 10) }),
     ]);
     setInternos(pi.error ? [] : pi.data || []);
+    cargarViajes(supabase).then(setViajes);
     if (p.error) { setCargando(false); return setMsg({ tipo: "error", texto: /pedidos_unidad/.test(p.error.message || "") ? "Falta correr migration_69.sql en Supabase." : friendlyError(p.error) }); }
     const ords = o.data || [];
     const ids = ords.map((x) => x.id);
@@ -204,7 +210,7 @@ function Pedidos({ profile }) {
   const visibles = ordenar(items.filter((x) => (tab === "todos" || x.estado === tab) && (!busca || textoBusca(x).some((t) => norm(t).includes(norm(busca))))));
   const [sel, setSel] = useState(new Set());
   useEffect(() => setSel(new Set()), [tab]);
-  const conSel = TABS_SEL.includes(tab);
+  const conSel = TABS_SEL.includes(tab) || (puedeUnir && TABS_UNIR.includes(tab));
   const alternar = (id) => setSel((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const todosSel = visibles.length > 0 && visibles.every((x) => sel.has(x.id));
   const [cuentas, setCuentas] = useState([]);
@@ -249,6 +255,29 @@ function Pedidos({ profile }) {
     if (error) return setMsg({ tipo: "error", texto: friendlyError(error) });
     setMsg({ tipo: "ok", texto: `${data} pedido(s) confirmados: ya se pueden asignar (pestaña Sin asignar).` });
     setSel(new Set());
+    cargar();
+  };
+  const unirSel = async () => {
+    const xs = visibles.filter((x) => sel.has(x.id));
+    if (xs.length < 2) return;
+    const asign = xs.filter((x) => (x.k === "o" ? pedidos[x.f.o.id] : x.pi.pedido)?.transportista_id);
+    const nums = xs.map((x) => (x.k === "o" ? x.f.o.numero : x.pi.numero)).join(" + ");
+    const ok = await confirmar(
+      `Unir en un viaje compartido\n\n${nums} van a ir en el mismo camión.\n\nLo que hagas en el pedido de unidad de uno (asignar, reasignar, cargar la unidad, aceptar / rechazar) se copia a los demás. En Movimientos cada uno queda con N° de viaje ${(1 / xs.length).toLocaleString("es-AR", { maximumFractionDigits: 2 })} y los km del más largo (se pueden editar).` + (asign.length ? "\n\nHay pedidos ya asignados: van a quedar todos con el mismo transporte y unidad, y hay que volver a avisarle al transporte de cada uno." : ""),
+      { aceptar: "Unir" });
+    if (!ok) return;
+    const { error } = await supabase.rpc("unir_viaje", { p_items: xs.map((x) => ({ k: x.k, id: x.id })) });
+    if (error) return setMsg({ tipo: "error", texto: /unir_viaje/.test(error.message || "") ? "Falta correr migration_110.sql en Supabase." : friendlyError(error) });
+    setSel(new Set());
+    setMsg({ tipo: "ok", texto: `Viaje compartido: ${nums}.` + (asign.length ? " Avisale al transporte de nuevo (en cada pedido)." : "") });
+    cargar();
+  };
+  const separarViaje = async (vj, numero) => {
+    const ok = await confirmar(`¿Separar el viaje compartido?\n\n${numero} y ${vj.otros.join(", ")} vuelven a ser pedidos independientes. Cada uno queda con el transporte y la unidad que tiene ahora.`, { aceptar: "Separar" });
+    if (!ok) return;
+    const { error } = await supabase.rpc("separar_viaje", { p_viaje: vj.viaje });
+    if (error) return setMsg({ tipo: "error", texto: friendlyError(error) });
+    setMsg({ tipo: "ok", texto: "Viaje separado." });
     cargar();
   };
   const desestimarSel = async () => {
@@ -366,7 +395,7 @@ function Pedidos({ profile }) {
         )}
         {e !== "pendiente" && e !== "cancelado" && (
           <>
-          <AsignacionPedido interno={pi} profile={profile} pedido={pi.pedido || null} transportes={transportes} cc={cc} onCambio={cargar} />
+          <AsignacionPedido interno={pi} viaje={viajes[`i:${pi.id}`]} onSeparar={puedeUnir ? (vj) => separarViaje(vj, pi.numero) : null} profile={profile} pedido={pi.pedido || null} transportes={transportes} cc={cc} onCambio={cargar} />
           <ListaConformesEntrega lista={confEnt[pi.pedido?.id] || []} onBorrado={cargar} puedeBorrar={(c) => puedeBorrarConf(c, profile)} />
           </>
         )}
@@ -483,7 +512,7 @@ function Pedidos({ profile }) {
         sub: f.clientes.length ? f.clientes[0] + mas(f.clientes) : "",
         carga: `${fmtNum(f.u)} u.`, kg: f.kg ? `${fmtNum(Math.round(f.kg))} kg` : "",
         transp: nomT(p?.transportista_id) || o.transportista?.nombre || "", patente: o.chasis || "",
-        sinAvisar: p && p.estado === "asignado" && !p.avisado_at && !!transportes.find((t) => t.id === p.transportista_id)?.portal, unidad: o.tipo_unidad,
+        sinAvisar: p && (p.estado === "asignado" || (p.estado === "aceptado" && viajes[`o:${o.id}`])) && !p.avisado_at && !!transportes.find((t) => t.id === p.transportista_id)?.portal, unidad: o.tipo_unidad,
       };
     }
     const pi = x.pi;
@@ -493,7 +522,7 @@ function Pedidos({ profile }) {
       sub: [pi.area, pi.solicitante_nombre].filter(Boolean).join(" · "),
       carga: pi.tipo_carga || "—", kg: pi.kg ? `${fmtNum(pi.kg)} kg` : pi.bolsas ? `${fmtNum(pi.bolsas)} bolsas` : "",
       transp: nomT(pi.pedido?.transportista_id) || pi.transporte || "", patente: pi.chasis || "",
-      sinAvisar: pi.pedido && pi.pedido.estado === "asignado" && !pi.pedido.avisado_at && !!transportes.find((t) => t.id === pi.pedido.transportista_id)?.portal, unidad: pi.tipo_unidad,
+      sinAvisar: pi.pedido && (pi.pedido.estado === "asignado" || (pi.pedido.estado === "aceptado" && viajes[`i:${pi.id}`])) && !pi.pedido.avisado_at && !!transportes.find((t) => t.id === pi.pedido.transportista_id)?.portal, unidad: pi.tipo_unidad,
     };
   };
   const fila = (x) => {
@@ -517,6 +546,7 @@ function Pedidos({ profile }) {
               <span className={`shrink-0 text-[12px] ${atras ? "text-red-700 font-medium" : f === hoy ? "text-emerald-700 font-medium" : "text-stone-500"}`}>{f ? (f === hoy ? "HOY" : fmtFecha(f).slice(0, 5)) : ""}{x.k === "o" && x.f.o.hora_presentacion ? ` ${String(x.f.o.hora_presentacion).slice(0, 5)}` : ""}</span>
             </div>
             <div className="truncate text-stone-600 text-[12.5px]">{r.origen} → {r.destino}{r.transp ? ` · ${r.transp}` : ""}</div>
+            {viajes[`${x.k}:${x.id}`] && <div className="truncate text-[12px] text-indigo-800">{textoViaje(viajes[`${x.k}:${x.id}`])}</div>}
             {seg && <div className="truncate text-[12px] text-indigo-800">📍 {seg.texto}</div>}
           </div>
           {/* Escritorio: columnas */}
@@ -540,6 +570,7 @@ function Pedidos({ profile }) {
           <span className="hidden lg:flex flex-col items-start gap-0.5">
             <span className={`text-[11.5px] font-medium rounded px-1.5 py-0.5 ${cls}`}>{etCorta}</span>
             {r.sinAvisar && <span className="text-[11px] text-amber-700">✉ sin avisar</span>}
+            {viajes[`${x.k}:${x.id}`] && <span title={tituloViaje(viajes[`${x.k}:${x.id}`])} className="text-[11px] text-indigo-800 leading-tight">{textoViaje(viajes[`${x.k}:${x.id}`])}</span>}
             {(confEnt[x.k === "o" ? pedidos[x.f.o.id]?.id : x.pi.pedido?.id] || []).length > 0 && <span className="text-[11px] text-emerald-700">📎 remito conformado</span>}
             {seg && <span className="text-[11px] text-indigo-800 leading-tight" title={seg.texto}>📍 {seg.texto}</span>}
           </span>
@@ -584,7 +615,7 @@ function Pedidos({ profile }) {
           <div className="text-[12.5px] text-stone-600">Ya está remitida entera y no tiene transporte pedido por la plataforma (por ejemplo, retiró el cliente). No hace falta asignar nada.</div>
         ) : (
           <>
-          <AsignacionPedido orden={o} lineas={lineas[o.id] || []} plantas={plantas} profile={profile} pedido={pedidos[o.id] || null} transportes={transportes} cc={cc} onCambio={cargar} />
+          <AsignacionPedido orden={o} viaje={viajes[`o:${o.id}`]} onSeparar={puedeUnir ? (vj) => separarViaje(vj, o.numero) : null} lineas={lineas[o.id] || []} plantas={plantas} profile={profile} pedido={pedidos[o.id] || null} transportes={transportes} cc={cc} onCambio={cargar} />
           <ListaConformesEntrega lista={confEnt[pedidos[o.id]?.id] || []} onBorrado={cargar} puedeBorrar={(c) => puedeBorrarConf(c, profile)} />
           </>
         )}
@@ -649,9 +680,12 @@ function Pedidos({ profile }) {
                 </select>
               </label>
             )}
-            <button disabled={!sel.size} onClick={desestimarSel} title={tab !== "desestimado" && tab !== "por_confirmar" ? "Desestimar = no se pide unidad por la plataforma (p. ej. movimientos ya asignados por fuera). No es “Retira el cliente”. Se puede deshacer en la pestaña Desestimados." : undefined} className="ml-auto px-3 py-1 rounded-md border border-stone-400 bg-stone-700 text-white disabled:opacity-40">
+            {puedeUnir && TABS_UNIR.includes(tab) && (
+              <button disabled={sel.size < 2} onClick={unirSel} title="Varios pedidos que van en el mismo camión (p. ej. una orden y un traslado). Se reparten el viaje en partes iguales." className="px-3 py-1 rounded-md border border-indigo-700 bg-indigo-700 text-white disabled:opacity-40">🔗 Unir en un viaje</button>
+            )}
+            {TABS_SEL.includes(tab) && <button disabled={!sel.size} onClick={desestimarSel} title={tab !== "desestimado" && tab !== "por_confirmar" ? "Desestimar = no se pide unidad por la plataforma (p. ej. movimientos ya asignados por fuera). No es “Retira el cliente”. Se puede deshacer en la pestaña Desestimados." : undefined} className="ml-auto px-3 py-1 rounded-md border border-stone-400 bg-stone-700 text-white disabled:opacity-40">
               {tab === "desestimado" ? "Volver a pendientes" : tab === "por_confirmar" ? "Confirmar seleccionados" : "Desestimar seleccionadas"}
-            </button>
+            </button>}
             
           </div>
         )}

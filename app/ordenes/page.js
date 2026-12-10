@@ -4,6 +4,7 @@ import ParadasExtraOrden from "@/components/ParadasExtraOrden";
 import InternosPlanta, { useInternosPlanta } from "@/components/InternosPlanta";
 import PedidoUnidad from "@/components/PedidoUnidad";
 import { confirmar } from "@/lib/confirmar";
+import { cargarViajes, textoViaje, tituloViaje } from "@/lib/viajes";
 import { descargarOrdenPdf } from "@/lib/ordenPdf";
 import { useRubro } from "@/lib/rubro";
 import ConformesOrden from "@/components/ConformesOrden";
@@ -121,7 +122,9 @@ function OrdenesInner({ profile }) {
     const { data, error } = await supabase.from("pedidos_unidad").select("orden_id, estado, unidad_at, transportista:transportistas(nombre)").not("orden_id", "is", null).in("estado", ["asignado", "aceptado"]).limit(3000);
     if (error) return;
     setTransAsig(Object.fromEntries((data || []).map((x) => [x.orden_id, x])));
+    cargarViajes(supabase).then(setViajes);
   };
+  const [viajes, setViajes] = useState({});
   const guardarTransita = async (o, v) => {
     const { error } = await supabase.rpc("fijar_cot_transita", { p_orden: o.id, p_valor: v === "" ? null : v === "si" });
     if (error) return setMsg({ tipo: "error", texto: /fijar_cot_transita/.test(error.message || "") ? "Falta correr migration_109.sql en Supabase." : friendlyError(error) });
@@ -1144,6 +1147,7 @@ function OrdenesInner({ profile }) {
                 <div key={o.id} className="panel overflow-hidden">
                   <button onClick={() => abrir(o.id)} className="w-full text-left px-4 py-3 flex items-center gap-3 flex-wrap hover:bg-stone-50">
                     <span className="font-semibold text-[15px]">{o.numero}</span>
+                    {viajes[`o:${o.id}`] && <span title={tituloViaje(viajes[`o:${o.id}`])} className="text-[11px] font-medium border rounded px-1.5 py-0.5 bg-indigo-50 text-indigo-800 border-indigo-200">{textoViaje(viajes[`o:${o.id}`])}</span>}
                     <span className={`text-[11px] font-medium border rounded px-1.5 py-0.5 ${est.cls}`}>{est.txt}</span>
                     {badgeCarga(o, ls)}
                     {poderAdmin && estadoAviso(o, ls) === "sin" && <span className="text-[11px] font-medium border rounded px-1.5 py-0.5 bg-amber-50 text-amber-800 border-amber-300">✉ sin avisar</span>}
