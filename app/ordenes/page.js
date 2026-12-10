@@ -65,6 +65,9 @@ function OrdenesInner({ profile }) {
   const [msg, setMsg] = useState(null);
   const [filtro, setFiltro] = useState("pendientes");
   const [buscar, setBuscar] = useState("");
+  // Filtro por fecha prevista de carga (con un rango puesto, las órdenes sin fecha no se muestran)
+  const [fDesde, setFDesde] = useState("");
+  const [fHasta, setFHasta] = useState("");
   const [orden, setOrden] = useState("pend"); // pend | num_asc | num_desc | carga_asc | carga_desc | creada_desc | creada_asc | cli_asc | cli_desc
   const [plantaSel, setPlantaSel] = useState((profile.rol === "operador" || profile.consultaPlanta) && miPlanta ? miPlanta : ""); // despacho a clientes
   const [expo, setExpo] = useState(null); // {desde, hasta, planta, trasl, trabajando, aviso} — descarga de entregas (solo admin)
@@ -207,6 +210,7 @@ function OrdenesInner({ profile }) {
         if (destinoSel && o.planta_destino_id !== destinoSel) return false;
       } else if (plantaSel && lineasVis(o).length === 0) return false;
       const ls = lineasVis(o);
+      if ((fDesde || fHasta) && (!o.fecha_carga || (fDesde && o.fecha_carga < fDesde) || (fHasta && o.fecha_carga > fHasta))) return false;
       if (filtro === "pendientes" && (o.estado === "anulada" || o.estado === "cerrada" || !ls.some((l) => Number(l.saldo) > 0))) return false;
       if (q && !(norm(o.numero).includes(q) || ls.some((l) => norm(l.cliente).includes(q) || norm(l.producto_texto).includes(q) || norm(l.lote_texto).includes(q)))) return false;
       return true;
@@ -236,7 +240,7 @@ function OrdenesInner({ profile }) {
         }
       }
     });
-  }, [ordenesR, lineasDe, lineasVis, filtro, buscar, vista, plantaSel, origenSel, destinoSel, orden]);
+  }, [ordenesR, lineasDe, lineasVis, filtro, buscar, vista, plantaSel, origenSel, destinoSel, orden, fDesde, fHasta]);
   const resumen = useMemo(() => {
     let ped = 0, rem = 0;
     for (const o of lista) {
@@ -663,13 +667,23 @@ function OrdenesInner({ profile }) {
       ))}
     </div>
   );
+  const filtroFechas = (
+    <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-stone-600">
+      <span>Carga prevista</span>
+      <input type="date" value={fDesde} onChange={(e) => setFDesde(e.target.value)} aria-label="Carga prevista desde" className="border border-stone-300 rounded-md px-2 py-1.5 text-[13px] bg-white" />
+      <span>a</span>
+      <input type="date" value={fHasta} min={fDesde || undefined} onChange={(e) => setFHasta(e.target.value)} aria-label="Carga prevista hasta" className="border border-stone-300 rounded-md px-2 py-1.5 text-[13px] bg-white" />
+      {(fDesde || fHasta) && <button type="button" onClick={() => { setFDesde(""); setFHasta(""); }} className="text-[12.5px] text-stone-500 underline">Quitar fechas</button>}
+    </div>
+  );
   if (vista === "internos")
     return (
       <NavBar profile={profile}>
         <div className="max-w-6xl mx-auto px-3 py-4 sm:p-6 space-y-5">
           <h1 className="text-[22px] font-semibold">Pedidos internos</h1>
           {tabsVista}
-          <InternosPlanta profile={profile} datos={internosPl} resaltar={piLink} />
+          {filtroFechas}
+          <InternosPlanta profile={profile} datos={internosPl} resaltar={piLink} desde={fDesde} hasta={fHasta} />
         </div>
       </NavBar>
     );
@@ -1096,12 +1110,13 @@ function OrdenesInner({ profile }) {
             {vista !== "traslados" && <option value="cli_desc">Cliente: Z → A</option>}
           </select>
           <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por N° de orden, cliente, producto o lote…" className={`${inp} max-w-md`} />
+          {filtroFechas}
         </div>
 
         {cargando ? (
           <div className="text-sm text-stone-500">Cargando…</div>
         ) : lista.length === 0 ? (
-          <div className="panel p-6 text-sm text-stone-500">{filtro === "pendientes" ? "No hay órdenes con saldo pendiente." : "No hay órdenes cargadas."}</div>
+          <div className="panel p-6 text-sm text-stone-500">{fDesde || fHasta ? "No hay órdenes con carga prevista en esas fechas." : filtro === "pendientes" ? "No hay órdenes con saldo pendiente." : "No hay órdenes cargadas."}</div>
         ) : (
           <div className="space-y-3">
             {lista.map((o) => {

@@ -20,7 +20,7 @@ export function useInternosPlanta() {
   return { lista, error, cargar };
 }
 
-export default function InternosPlanta({ profile, datos, resaltar }) {
+export default function InternosPlanta({ profile, datos, resaltar, desde = "", hasta = "" }) {
   const { lista, error } = datos;
   const puedeRemitir = ["admin", "logistica", "operador"].includes(profile.rol);
   const verTodas = ["admin", "logistica", "consulta"].includes(profile.rol) && !profile.consultaPlanta;
@@ -37,7 +37,7 @@ export default function InternosPlanta({ profile, datos, resaltar }) {
     for (const x of lista || []) { const k = x.planta_id || ""; m.set(k, { id: k, nombre: x.planta || "Sin planta asignada", n: (m.get(k)?.n || 0) + 1 }); }
     return [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
   }, [lista]);
-  const visibles = (lista || []).filter((x) => !planta || (x.planta_id || "") === planta);
+  const visibles = (lista || []).filter((x) => (!planta || (x.planta_id || "") === planta) && (!(desde || hasta) || (x.fecha_carga && (!desde || x.fecha_carga >= desde) && (!hasta || x.fecha_carga <= hasta))));
   const hoy = hoyAR();
 
   if (lista === null) return <div className="text-sm text-stone-500">Cargando…</div>;
