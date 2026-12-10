@@ -35,7 +35,7 @@ export default function ViajeChofer({ params }) {
   const marcar = async (paso) => {
     const confs = d.tipo === "viaje" ? (d.miembros || []).flatMap((m) => m.conformes || []) : d.conformes || [];
     if (paso === "entrega" && !confs.length && !(await confirmar("Todavía no subiste la foto del remito firmado. ¿Marcar entregado igual?", { aceptar: "Marcar entregado", cancelar: "Subir la foto" }))) return;
-    if (paso === "entrega" && confs.length && !(await confirmar("¿Confirmás que entregaste? Después de esto el link deja de funcionar.", { aceptar: "Sí, entregué" }))) return;
+    if (paso === "entrega" && confs.length && !(await confirmar("¿Confirmás que entregaste? Después solo vas a poder subir fotos (hasta 7 días).", { aceptar: "Sí, entregué" }))) return;
     setGuardando(true);
     const { error: e } = d.tipo === "viaje" && paso === "entrega" ? await supabase.rpc("chofer_entregar_viaje", { p_token: token }) : await supabase.rpc("chofer_marcar", { p_token: token, p_paso: paso });
     setGuardando(false);
@@ -145,7 +145,7 @@ export default function ViajeChofer({ params }) {
       <section className="rounded-lg bg-white border border-stone-200 p-4 space-y-1.5">
         <div className="flex flex-wrap items-baseline gap-x-2">
           <h1 className="text-[18px] font-bold text-stone-900">{ms.map((m) => m.orden?.numero).join(" + ")}</h1>
-          <span className={`text-[12px] font-medium rounded px-1.5 py-0.5 ${salida ? "bg-indigo-100 text-indigo-800" : "bg-emerald-100 text-emerald-800"}`}>{salida ? "En viaje" : "Programado"}</span>
+          <span className={`text-[12px] font-medium rounded px-1.5 py-0.5 ${d.entregado ? "bg-stone-200 text-stone-700" : salida ? "bg-indigo-100 text-indigo-800" : "bg-emerald-100 text-emerald-800"}`}>{d.entregado ? "Entregado" : salida ? "En viaje" : "Programado"}</span>
         </div>
         <div className="text-[13px] text-indigo-800">🔗 Viaje compartido: {ms.length} pedidos en el mismo camión.</div>
         <div className="text-[15px]"><span className="text-stone-500">Carga:</span> <b>{fechas.length ? fechas.map((f) => fmtFecha(f)).join(" / ") : "a definir"}</b>{horas.length ? <> · presentarse <b>{horas[0]} hs</b></> : null}</div>
@@ -155,7 +155,8 @@ export default function ViajeChofer({ params }) {
       <section className="rounded-lg bg-white border border-stone-200 p-4 space-y-2">
         <div className="text-[14px] font-medium text-stone-800">Cómo usarlo</div>
         <div className="text-[13px] text-stone-600">Seguí las paradas en este orden. En cada una marcá <b>Llegué</b> al llegar y <b>Ya cargué</b> / <b>Descargué</b> al terminar. En cada descarga sacale una foto al remito firmado. Cada pedido queda entregado cuando terminás sus descargas.</div>
-        {salida && <div className="text-[13px] text-indigo-800">En viaje desde {fh(salida)}</div>}
+        {d.entregado ? <div className="text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2 py-1">✓ Viaje entregado ({fh(d.entrega_at)}). Si te faltó la foto de algún remito firmado, la podés subir hasta 7 días después.</div>
+          : salida && <div className="text-[13px] text-indigo-800">En viaje desde {fh(salida)}</div>}
         {archivos}
       </section>
       <section className="rounded-lg bg-white border border-stone-200 p-3">
@@ -165,21 +166,21 @@ export default function ViajeChofer({ params }) {
       <section className="rounded-lg bg-white border border-stone-200 p-4 space-y-2 text-[13px]">
         <div className="text-stone-600">¿Otro papel del viaje (remito sin parada, ticket de balanza)? {sueltos.length > 0 && <span className="text-emerald-800">✓ {sueltos.length} subido(s)</span>}</div>
         <button type="button" disabled={subiendo} onClick={() => { fotoPara.current = null; archivo.current?.click(); }} className="px-3 py-2 rounded-md border border-stone-300 bg-white disabled:opacity-60">Adjuntar foto o PDF</button>
-        <div className="pt-2 border-t border-stone-100"><button type="button" disabled={guardando} onClick={() => marcar("entrega")} className="text-[12.5px] text-stone-500 underline">No puedo marcar las paradas: marcar todo el viaje como entregado</button></div>
+        {!d.entregado && <div className="pt-2 border-t border-stone-100"><button type="button" disabled={guardando} onClick={() => marcar("entrega")} className="text-[12.5px] text-stone-500 underline">No puedo marcar las paradas: marcar todo el viaje como entregado</button></div>}
       </section>
-      <p className="text-center text-[11.5px] text-stone-400 pb-4">Link personal del viaje: no lo compartas. Deja de funcionar cuando se entregan todos los pedidos.</p>
+      <p className="text-center text-[11.5px] text-stone-400 pb-4">Link personal del viaje: no lo compartas. Después de entregar, sirve 7 días más solo para subir fotos.</p>
     </>);
   }
 
   const o = d.orden, p = d.pedido, pi = d.interno;
   const hora = pi ? pi.hora : o.hora_presentacion;
   const conf = d.conformes || [];
-  const seg = { marcas: d.marcas || [], fotos: conf.filter((c) => c.parada), puedeMarcar: true, onMarcar: marcarParada, onFoto: fotoDe };
+  const seg = { marcas: d.marcas || [], fotos: conf.filter((c) => c.parada), puedeMarcar: !d.entregado, soloFotos: !!d.entregado, onMarcar: marcarParada, onFoto: fotoDe };
   return marco(<>
     <section className="rounded-lg bg-white border border-stone-200 p-4 space-y-1.5">
       <div className="flex flex-wrap items-baseline gap-x-2">
         <h1 className="text-[20px] font-bold text-stone-900">{o.numero}</h1>
-        <span className={`text-[12px] font-medium rounded px-1.5 py-0.5 ${p.salida_at ? "bg-indigo-100 text-indigo-800" : "bg-emerald-100 text-emerald-800"}`}>{p.salida_at ? "En viaje" : "Programado"}</span>
+        <span className={`text-[12px] font-medium rounded px-1.5 py-0.5 ${d.entregado ? "bg-stone-200 text-stone-700" : p.salida_at ? "bg-indigo-100 text-indigo-800" : "bg-emerald-100 text-emerald-800"}`}>{d.entregado ? "Entregado" : p.salida_at ? "En viaje" : "Programado"}</span>
       </div>
       <div className="text-[15px]"><span className="text-stone-500">Carga:</span> <b>{o.fecha_carga ? fmtFecha(o.fecha_carga) : "a definir"}</b>{hora ? <> · presentarse <b>{String(hora).slice(0, 5)} hs</b></> : null}</div>
       <div className="text-[13.5px] text-stone-600">{[d.transporte, o.chofer?.nombre, [o.chasis, o.acoplado].filter(Boolean).join(" / "), p.tipo_equipo || o.tipo_unidad].filter(Boolean).join(" · ")}</div>
@@ -189,7 +190,8 @@ export default function ViajeChofer({ params }) {
     <section className="rounded-lg bg-white border border-stone-200 p-4 space-y-2">
       <div className="text-[14px] font-medium text-stone-800">Cómo usarlo</div>
       <div className="text-[13px] text-stone-600">En cada parada del recorrido marcá <b>Llegué</b> al llegar y <b>Ya cargué</b> / <b>Descargué</b> al terminar. En cada descarga sacale una foto al remito firmado. Al marcar la última descarga el viaje queda entregado.</div>
-      {p.salida_at && <div className="text-[13px] text-indigo-800">En viaje desde {fh(p.salida_at)}</div>}
+      {d.entregado ? <div className="text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2 py-1">✓ Viaje entregado ({fh(d.entrega_at)}). Si te faltó la foto de algún remito firmado, la podés subir hasta 7 días después.</div>
+        : p.salida_at && <div className="text-[13px] text-indigo-800">En viaje desde {fh(p.salida_at)}</div>}
       <input ref={camara} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => subir([...e.target.files])} />
       <input ref={archivo} type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={(e) => subir([...e.target.files])} />
       {subiendo && <div className="text-[13.5px] text-stone-600">Subiendo foto…</div>}
@@ -203,8 +205,8 @@ export default function ViajeChofer({ params }) {
     <section className="rounded-lg bg-white border border-stone-200 p-4 space-y-2 text-[13px]">
       <div className="text-stone-600">¿Otro papel del viaje (remito sin parada, ticket de balanza)? {conf.filter((c) => !c.parada).length > 0 && <span className="text-emerald-800">✓ {conf.filter((c) => !c.parada).length} subido(s)</span>}</div>
       <button type="button" disabled={subiendo} onClick={() => { fotoPara.current = null; archivo.current?.click(); }} className="px-3 py-2 rounded-md border border-stone-300 bg-white disabled:opacity-60">Adjuntar foto o PDF</button>
-      <div className="pt-2 border-t border-stone-100"><button type="button" disabled={guardando} onClick={() => marcar("entrega")} className="text-[12.5px] text-stone-500 underline">No puedo marcar las paradas: marcar todo el viaje como entregado</button></div>
+      {!d.entregado && <div className="pt-2 border-t border-stone-100"><button type="button" disabled={guardando} onClick={() => marcar("entrega")} className="text-[12.5px] text-stone-500 underline">No puedo marcar las paradas: marcar todo el viaje como entregado</button></div>}
     </section>
-    <p className="text-center text-[11.5px] text-stone-400 pb-4">Link personal del viaje: no lo compartas. Deja de funcionar cuando se marca entregado.</p>
+    <p className="text-center text-[11.5px] text-stone-400 pb-4">Link personal del viaje: no lo compartas. Después de entregar, sirve 7 días más solo para subir fotos.</p>
   </>);
 }

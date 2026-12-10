@@ -26,7 +26,12 @@ export default function MarcaParada({ paso, seg }) {
           {fin && <div className="text-emerald-800 font-medium">✓ {carga ? "Cargó" : "Descargó"} <b>{horaCorta(fin.at)}</b>{lleg && <span className="font-normal text-stone-500"> · {Math.max(0, Math.round((new Date(fin.at) - new Date(lleg.at)) / 60000))} min en el lugar</span>}{!seg.puedeMarcar && fin.por_nombre ? <span className="font-normal text-stone-500"> · {fin.por_nombre}</span> : null}{!seg.puedeMarcar && dist(fin)}</div>}
         </div>
       ) : <div className="text-stone-500">{seg.puedeMarcar ? (carga ? "Cuando llegues, marcá que estás esperando para cargar." : "Cuando llegues, marcalo.") : "Pendiente"}</div>}
-      {!carga && (fotos > 0 || (seg.puedeMarcar && fin)) && <div className={fotos ? "text-emerald-800" : "text-amber-700"}>{fotos ? `📎 ${fotos === 1 ? "1 foto del remito" : `${fotos} fotos del remito`}` : "Falta la foto del remito firmado"}</div>}
+      {!carga && (fotos > 0 || ((seg.puedeMarcar || seg.soloFotos) && fin)) && <div className={fotos ? "text-emerald-800" : "text-amber-700"}>{fotos ? `📎 ${fotos === 1 ? "1 foto del remito" : `${fotos} fotos del remito`}` : "Falta la foto del remito firmado"}</div>}
+      {!seg.puedeMarcar && seg.soloFotos && !carga && fin && seg.onFoto && (
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" onClick={() => seg.onFoto(paso)} className={`${bt} ${fotos ? "border border-stone-300 bg-white text-stone-700" : "bg-emerald-700 text-white"}`}>📷 {fotos ? "Otra foto" : "Foto del remito"}</button>
+        </div>
+      )}
       {seg.puedeMarcar && (
         <div className="flex flex-wrap gap-1.5">
           {!lleg && !fin && <button type="button" disabled={!!enviando} onClick={() => marcar("llegada")} className={`${bt} border border-amber-500 bg-white text-amber-800`}>{enviando === "llegada" ? "Marcando…" : carga ? "Llegué · espero para cargar" : "Llegué"}</button>}

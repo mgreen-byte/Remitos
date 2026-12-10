@@ -81,7 +81,7 @@ export default function RecorridoViaje({ data, modo = "chofer", onMarcar, onFoto
   const segDe = (g) => {
     if (!onMarcar && !publico && modo !== "logistica") return null;
     const s = segDeGrupo(g, miembros);
-    return { marcas: s.marcas, fotos: s.fotos, puedeMarcar: modo === "chofer" && g.comps.some((c) => !c.entregado), onMarcar: (p, ev) => onMarcar?.(g, ev), onFoto: onFoto ? () => onFoto(g) : null };
+    return { marcas: s.marcas, fotos: s.fotos, puedeMarcar: modo === "chofer" && g.comps.some((c) => !c.entregado), soloFotos: modo === "chofer", onMarcar: (p, ev) => onMarcar?.(g, ev), onFoto: onFoto ? () => onFoto(g) : null };
   };
   const pendientes = data.sin_pedido > 0;
 
