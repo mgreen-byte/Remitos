@@ -1,9 +1,10 @@
 "use client";
 // Página del chofer (sin usuario): /c/<token>. Ve el viaje (fecha, horario, recorrido, ubicaciones, contactos y mercadería),
 // marca Salí / Entregué y sube la foto del remito firmado. Sirve hasta que el viaje se marca entregado.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
-import { subirConforme } from "@/lib/conformes";
+import { subirConforme, comprimirImagen } from "@/lib/conformes";
+import { registrarSW, esErrorRed, guardarDatos, leerDatos, encolar, pendientes, enviarPendientes, aplicarPendientes } from "@/lib/offline";
 import { confirmar } from "@/lib/confirmar";
 import { fmtFecha } from "@/lib/util";
 import PedidoUnidad from "@/components/PedidoUnidad";
@@ -16,7 +17,11 @@ const fh = (x) => new Date(x).toLocaleString("es-AR", { day: "2-digit", month: "
 
 export default function ViajeChofer({ params }) {
   const token = params.token;
-  const [d, setD] = useState(null);
+  const [dRaw, setD] = useState(null);
+  const scope = `c:${token}`;
+  const [pend, setPend] = useState([]); // marcas y fotos guardadas en el celular, sin enviar (sin señal)
+  const [guardadoA, setGuardadoA] = useState(null); // sin señal: hora de los datos guardados que se muestran
+  const d = useMemo(() => aplicarPendientes(dRaw, pend), [dRaw, pend]);
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [subiendo, setSubiendo] = useState(false);
@@ -25,17 +30,48 @@ export default function ViajeChofer({ params }) {
   const archivo = useRef(null);
 
   const cargar = useCallback(async () => {
-    const { data, error: e } = await supabase.rpc("chofer_viaje", { p_token: token });
-    if (e) return setError("No se pudo abrir el viaje. Probá de nuevo en un rato.");
-    setD(data);
+    let r;
+    try { r = await supabase.rpc("chofer_viaje", { p_token: token }); } catch (x) { r = { error: x }; }
+    if (r.error) {
+      const g = leerDatos(`c:${token}`);
+      if (esErrorRed(r.error) && g) { setD(g.datos); setGuardadoA(g.at); return; }
+      return setError(esErrorRed(r.error) ? "Sin señal. Abrí el link de nuevo cuando tengas señal (la primera vez hace falta internet)." : "No se pudo abrir el viaje. Probá de nuevo en un rato.");
+    }
+    setError(""); setGuardadoA(null);
+    setD(r.data);
+    guardarDatos(`c:${token}`, r.data);
   }, [token]);
-  useEffect(() => { cargar(); }, [cargar]);
+  const refrescarCola = useCallback(async () => setPend(await pendientes(`c:${token}`)), [token]);
+  const sincronizar = useCallback(async () => {
+    const xs = await pendientes(`c:${token}`);
+    if (!xs.length) { setPend([]); return; }
+    const r = await enviarPendientes(`c:${token}`);
+    await refrescarCola();
+    if (r.errores.length) setAviso({ e: true, t: `No se pudo registrar: ${r.errores.join(" · ")}` });
+    else if (r.enviados && !r.quedan) setAviso({ t: `Volvió la señal: se enviaron ${r.enviados === 1 ? "1 marca/foto guardada" : `${r.enviados} marcas/fotos guardadas`} ✓` });
+    if (r.enviados || r.errores.length) cargar();
+  }, [token, cargar, refrescarCola]);
+  useEffect(() => { registrarSW(); cargar(); sincronizar(); }, [cargar, sincronizar]);
+  useEffect(() => {
+    const on = () => sincronizar();
+    window.addEventListener("online", on);
+    const t = setInterval(() => { if (navigator.onLine) sincronizar(); }, 30000);
+    return () => { window.removeEventListener("online", on); clearInterval(t); };
+  }, [sincronizar]);
+  // Sin señal (o con cosas esperando para salir, para no cambiar el orden): se guarda en el celular
+  const guardarSinSenal = async (item, txt) => {
+    await encolar({ scope, ...item });
+    await refrescarCola();
+    setAviso({ t: txt || "Sin señal: quedó guardado en el celular ⏳. Se envía solo cuando vuelva la señal (con la hora en que lo marcaste)." });
+  };
+  const sinSenal = () => (typeof navigator !== "undefined" && navigator.onLine === false) || pend.length > 0;
   useEffect(() => observarTablas(), []);
 
   const marcar = async (paso) => {
     const confs = d.tipo === "viaje" ? (d.miembros || []).flatMap((m) => m.conformes || []) : d.conformes || [];
     if (paso === "entrega" && !confs.length && !(await confirmar("Todavía no subiste la foto del remito firmado. ¿Marcar entregado igual?", { aceptar: "Marcar entregado", cancelar: "Subir la foto" }))) return;
     if (paso === "entrega" && confs.length && !(await confirmar("¿Confirmás que entregaste? Después solo vas a poder subir fotos (hasta 7 días).", { aceptar: "Sí, entregué" }))) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return setAviso({ e: true, t: "Para esto hace falta señal. Probá cuando tengas." });
     setGuardando(true);
     const { error: e } = d.tipo === "viaje" && paso === "entrega" ? await supabase.rpc("chofer_entregar_viaje", { p_token: token }) : await supabase.rpc("chofer_marcar", { p_token: token, p_paso: paso });
     setGuardando(false);
@@ -56,8 +92,15 @@ export default function ViajeChofer({ params }) {
     await enviarMarca(paso, evento, ndesc);
   };
   const enviarMarca = async (paso, evento, ndesc) => {
+    if (evento === "deshacer" && sinSenal()) return setAviso({ e: true, t: "Para deshacer una marca hace falta señal (y que se hayan enviado las guardadas)." });
+    const at = new Date().toISOString();
     const u = evento === "deshacer" ? null : await ubicacion();
-    const { data, error: e } = await supabase.rpc("chofer_marcar_parada", { p_token: token, p_parada: paso.clave, p_nombre: paso.nombre, p_tipo: paso.tipo, p_evento: evento, p_descargas: ndesc, p_lat: u?.lat ?? null, p_lng: u?.lng ?? null, p_precision: u?.precision ?? null });
+    const args = { p_at: at, p_token: token, p_parada: paso.clave, p_nombre: paso.nombre, p_tipo: paso.tipo, p_evento: evento, p_descargas: ndesc, p_lat: u?.lat ?? null, p_lng: u?.lng ?? null, p_precision: u?.precision ?? null };
+    const item = { tipo: "rpc", fn: "chofer_marcar_parada_con_hora", args, desc: `${paso.nombre}`, marcas: [{ pedido_id: d.pedido.id, parada: paso.clave, evento, at }] };
+    if (evento !== "deshacer" && sinSenal()) return guardarSinSenal(item);
+    let r; try { r = await supabase.rpc(item.fn, args); } catch (x) { r = { error: x }; }
+    const { data, error: e } = r;
+    if (e && evento !== "deshacer" && esErrorRed(e)) return guardarSinSenal(item);
     if (e) return setAviso({ e: true, t: e.message });
     setAviso(data?.finalizado ? { t: "¡Listo! Terminaste todas las descargas: el viaje quedó entregado. Gracias." } : evento === "deshacer" ? { t: "Marca borrada." } : { t: `Marcado ${horaCorta(new Date())}.` });
     cargar();
@@ -68,18 +111,25 @@ export default function ViajeChofer({ params }) {
     if (!files?.length) return;
     setSubiendo(true); setAviso(null);
     let ok = 0;
-    for (const f of files) {
+    let guardadas = 0;
+    for (const f0 of files) {
       const cg = destino?.grupo ? destino.grupo.comps.find((c) => !c.entregado) || destino.grupo.comps[0] : null;
       const pid = cg ? cg.pedido_id : d.tipo === "viaje" ? (d.miembros.find((m) => !m.pedido?.entrega_at) || d.miembros[0]).pedido.id : d.pedido.id;
-      const r = await subirConforme({ tipo: "chofer", token, pedido_id: pid, viaje: d.tipo === "viaje", ...(cg ? { parada: cg.clave, parada_nombre: cg.nombre } : destino?.paso ? { parada: destino.paso.clave, parada_nombre: destino.paso.nombre } : {}) }, f);
+      const dest = { tipo: "chofer", token, pedido_id: pid, viaje: d.tipo === "viaje", ...(cg ? { parada: cg.clave, parada_nombre: cg.nombre } : destino?.paso ? { parada: destino.paso.clave, parada_nombre: destino.paso.nombre } : {}) };
+      const f = await comprimirImagen(f0);
+      const item = { tipo: "foto", destino: dest, blob: f, nombre: f0.name || f.name || "foto.jpg", mime: f.type, desc: "Foto del remito", fotos: [{ pedido_id: pid, parada: dest.parada || null }] };
+      if (sinSenal()) { await encolar({ scope, ...item }); guardadas++; continue; }
+      const r = await subirConforme(dest, f);
+      if (r.error && esErrorRed(r.error)) { await encolar({ scope, ...item }); guardadas++; continue; }
       if (r.error) { setAviso({ e: true, t: r.error }); break; }
       ok++;
     }
+    if (guardadas) await refrescarCola();
     setSubiendo(false);
     if (camara.current) camara.current.value = "";
     if (archivo.current) archivo.current.value = "";
-    if (!ok) return;
-    setAviso({ t: ok === 1 ? "Foto subida. ¡Gracias!" : `${ok} archivos subidos. ¡Gracias!` });
+    if (!ok && !guardadas) return;
+    setAviso(guardadas ? { t: "Sin señal: la foto quedó guardada en el celular ⏳. Se sube sola cuando vuelva la señal." } : { t: ok === 1 ? "Foto subida. ¡Gracias!" : `${ok} archivos subidos. ¡Gracias!` });
     if (destino?.grupo && destino.marcar) await enviarGrupo(destino.grupo, "fin");
     else if (destino?.ndesc != null) await enviarMarca(destino.paso, "fin", destino.ndesc);
     else cargar();
@@ -100,8 +150,16 @@ export default function ViajeChofer({ params }) {
     await enviarGrupo(g, evento);
   };
   const enviarGrupo = async (g, evento) => {
+    if (evento === "deshacer" && sinSenal()) return setAviso({ e: true, t: "Para deshacer una marca hace falta señal (y que se hayan enviado las guardadas)." });
+    const at = new Date().toISOString();
     const u = evento === "deshacer" ? null : await ubicacion();
-    const { data, error: e } = await supabase.rpc("chofer_marcar_viaje", { p_token: token, p_items: itemsDe(g), p_evento: evento, p_lat: u?.lat ?? null, p_lng: u?.lng ?? null, p_precision: u?.precision ?? null });
+    const its = itemsDe(g);
+    const args = { p_at: at, p_token: token, p_items: its, p_evento: evento, p_lat: u?.lat ?? null, p_lng: u?.lng ?? null, p_precision: u?.precision ?? null };
+    const item = { tipo: "rpc", fn: "chofer_marcar_viaje_con_hora", args, desc: g.comps[0]?.nombre || "Parada", marcas: its.map((x) => ({ pedido_id: x.pedido, parada: x.parada, evento, at })) };
+    if (evento !== "deshacer" && sinSenal()) return guardarSinSenal(item);
+    let r; try { r = await supabase.rpc(item.fn, args); } catch (x) { r = { error: x }; }
+    const { data, error: e } = r;
+    if (e && evento !== "deshacer" && esErrorRed(e)) return guardarSinSenal(item);
     if (e) return setAviso({ e: true, t: e.message });
     setAviso(data?.todo ? { t: "¡Listo! Terminaste todas las descargas: el viaje quedó entregado. Gracias." } : data?.finalizados ? { t: "Pedido entregado. Seguí con las otras paradas." } : evento === "deshacer" ? { t: "Marca borrada." } : { t: `Marcado ${horaCorta(new Date())}.` });
     cargar();
@@ -114,7 +172,15 @@ export default function ViajeChofer({ params }) {
         <img src="/logo-blanco.png" alt="Stine" className="h-8 w-auto" />
         <a href="/ayuda/chofer" className="text-emerald-100 text-[13px] border border-emerald-400/60 rounded-full px-3 py-1">¿Cómo se usa?</a>
       </header>
-      <main className="max-w-xl mx-auto px-3 py-4 space-y-3">{hijos}</main>
+      <main className="max-w-xl mx-auto px-3 py-4 space-y-3">
+        {(guardadoA || pend.length > 0) && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-900 space-y-1">
+            {guardadoA && <div>📶 <b>Sin señal.</b> Mostrando lo guardado a las {new Date(guardadoA).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}. Podés marcar igual: se guarda en el celular.</div>}
+            {pend.length > 0 && <div>⏳ <b>{pend.length === 1 ? "1 marca/foto" : `${pend.length} marcas/fotos`} por enviar.</b> Se mandan solas cuando vuelve la señal, con la hora en que las marcaste. No borres los datos del navegador. <button type="button" onClick={sincronizar} className="underline">Reintentar ahora</button></div>}
+          </div>
+        )}
+        {hijos}
+      </main>
     </div>
   );
   const cartel = (t, s) => marco(<div className="rounded-lg bg-white border border-stone-200 p-5 text-center space-y-1"><div className="text-[16px] font-semibold text-stone-800">{t}</div>{s && <div className="text-[13.5px] text-stone-500">{s}</div>}</div>);

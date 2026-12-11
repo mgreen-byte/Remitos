@@ -6,7 +6,8 @@ import { cargarViajes, textoViaje, tituloViaje } from "@/lib/viajes";
 import SubirConformeEntrega from "@/components/ConformeEntrega";
 import LinkChofer from "@/components/LinkChofer";
 import { resumenSeguimiento } from "@/lib/seguimiento";
-import { subirConforme } from "@/lib/conformes";
+import { subirConforme, comprimirImagen } from "@/lib/conformes";
+import { registrarSW, esErrorRed, guardarDatos, leerDatos, encolar, pendientes, enviarPendientes } from "@/lib/offline";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
@@ -46,11 +47,19 @@ function MisPedidos({ profile }) {
   const [orden, setOrden] = useState(() => { try { return localStorage.getItem("misPedidosOrden2") || "carga_desc"; } catch { return "carga_desc"; } });
 
   const [viajes, setViajes] = useState({}); // viajes compartidos (mismo camión)
+  const [guardadoA, setGuardadoA] = useState(null); // sin señal: hora de los datos guardados
   const cargar = useCallback(async () => {
-    const { data, error: e } = await supabase.rpc("mis_pedidos");
+    let r0; try { r0 = await supabase.rpc("mis_pedidos"); } catch (x) { r0 = { error: x }; }
+    const { data, error: e } = r0;
     setCargando(false);
-    if (e) return setError(friendlyError(e));
+    if (e) {
+      const g = leerDatos(`p:${profile.id}`);
+      if (esErrorRed(e) && g) { setLista(g.datos.lista || []); setMarcas(g.datos.marcas || { marcas: [], fotos: [] }); setGuardadoA(g.at); return; }
+      return setError(esErrorRed(e) ? "Sin señal. Probá de nuevo cuando tengas señal." : friendlyError(e));
+    }
+    setGuardadoA(null);
     setLista(data || []);
+    guardarDatos(`p:${profile.id}`, { lista: data || [], marcas: leerDatos(`p:${profile.id}`)?.datos?.marcas || { marcas: [], fotos: [] } });
     cargarViajes(supabase).then(setViajes);
     // Remitos conformados que ya subió (si falta la migración, no rompe)
     supabase.rpc("mis_conformes_entrega").then(({ data: cs, error: e2 }) => {
@@ -61,37 +70,72 @@ function MisPedidos({ profile }) {
     });
     // Marcas por parada (seguimiento del viaje)
     const idsP = (data || []).filter((x) => x.pedido?.estado === "aceptado").map((x) => x.pedido.id);
-    if (idsP.length) supabase.rpc("marcas_viajes", { p_pedidos: idsP }).then(({ data: mv, error: e3 }) => { if (!e3 && mv) setMarcas(mv); });
+    if (idsP.length) supabase.rpc("marcas_viajes", { p_pedidos: idsP }).then(({ data: mv, error: e3 }) => { if (!e3 && mv) { setMarcas(mv); guardarDatos(`p:${profile.id}`, { lista: data || [], marcas: mv }); } });
     // Traslados: datos de la planta de destino (para mostrar a dónde va)
     const ids = [...new Set((data || []).map((x) => x.orden?.planta_destino_id).filter(Boolean))];
     if (ids.length) supabase.from("plantas").select("*").in("id", ids).then(({ data: pl }) => setPlantasD(pl || []));
-  }, []);
-  useEffect(() => { cargar(); }, [cargar]);
+  }, [profile.id]);
+  // Sin señal: marcas y fotos por parada quedan guardadas en el celular y se mandan solas al volver la señal
+  const scope = `p:${profile.id}`;
+  const [pend, setPend] = useState([]);
+  const refrescarCola = useCallback(async () => setPend(await pendientes(`p:${profile.id}`)), [profile.id]);
+  const sincronizar = useCallback(async () => {
+    const xs = await pendientes(`p:${profile.id}`);
+    if (!xs.length) { setPend([]); return; }
+    const r = await enviarPendientes(`p:${profile.id}`);
+    await refrescarCola();
+    if (r.errores.length) setError(`No se pudo registrar: ${r.errores.join(" · ")}`);
+    if (r.enviados || r.errores.length) cargar();
+  }, [profile.id, cargar, refrescarCola]);
+  useEffect(() => { registrarSW(); cargar(); sincronizar(); }, [cargar, sincronizar]);
+  useEffect(() => {
+    const on = () => sincronizar();
+    window.addEventListener("online", on);
+    const t = setInterval(() => { if (navigator.onLine) sincronizar(); }, 30000);
+    return () => { window.removeEventListener("online", on); clearInterval(t); };
+  }, [sincronizar]);
+  const sinSenal = () => (typeof navigator !== "undefined" && navigator.onLine === false) || pend.length > 0;
 
   const est = (x) => (x.orden.estado === "cancelada" ? "cancelado" : x.pedido.entrega_at ? "finalizado" : x.pedido.salida_at ? "en_viaje"
     : x.pedido.estado === "aceptado" ? (tieneUnidad(x.pedido, x.orden) ? "aceptado" : "falta") : x.pedido.estado);
   const [confEnt, setConfEnt] = useState({}); // pedido_id -> remitos conformados subidos
   const [marcas, setMarcas] = useState({ marcas: [], fotos: [] }); // seguimiento parada por parada
-  const marcasDe = (id) => marcas.marcas.filter((m) => m.pedido_id === id);
+  const pendM = pend.flatMap((it) => (it.marcas || []).map((m) => ({ ...m, pendiente: true })));
+  const pendF = pend.flatMap((it) => (it.fotos || []).map((f) => ({ ...f, pendiente: true })));
+  const marcasDe = (id) => [...marcas.marcas.filter((m) => m.pedido_id === id), ...pendM.filter((m) => m.pedido_id === id && !marcas.marcas.some((y) => y.pedido_id === id && y.parada === m.parada && y.evento === m.evento))];
   const fotoRef = useRef(null);
   const fotoPara = useRef(null);
   const segDe = (x, puede) => ({
     marcas: marcasDe(x.pedido.id),
-    fotos: marcas.fotos.filter((f) => f.pedido_id === x.pedido.id),
+    fotos: [...marcas.fotos, ...pendF].filter((f) => f.pedido_id === x.pedido.id),
     puedeMarcar: puede,
     onMarcar: async (paso, evento, ndesc) => {
-      const { error: e } = await supabase.rpc("marcar_parada", { p_pedido: x.pedido.id, p_parada: paso.clave, p_nombre: paso.nombre, p_tipo: paso.tipo, p_evento: evento, p_descargas: ndesc });
-      if (e) setError(friendlyError(e)); else cargar();
+      setError("");
+      if (evento === "deshacer" && sinSenal()) return setError("Para deshacer una marca hace falta señal (y que se hayan enviado las guardadas).");
+      const at = new Date().toISOString();
+      const args = { p_at: at, p_pedido: x.pedido.id, p_parada: paso.clave, p_nombre: paso.nombre, p_tipo: paso.tipo, p_evento: evento, p_descargas: ndesc };
+      const item = { tipo: "rpc", fn: "marcar_parada_con_hora", args, desc: paso.nombre, marcas: [{ pedido_id: x.pedido.id, parada: paso.clave, evento, at }] };
+      const guardar = async () => { await encolar({ scope, ...item }); await refrescarCola(); };
+      if (evento !== "deshacer" && sinSenal()) return guardar();
+      let r; try { r = await supabase.rpc(item.fn, args); } catch (z) { r = { error: z }; }
+      if (r.error && evento !== "deshacer" && esErrorRed(r.error)) return guardar();
+      if (r.error) setError(friendlyError(r.error)); else cargar();
     },
     onFoto: (paso) => { fotoPara.current = { pedido_id: x.pedido.id, paso }; fotoRef.current?.click(); },
   });
   const subirFotoParada = async (files) => {
     const d = fotoPara.current; fotoPara.current = null;
     if (!d || !files?.length) return;
-    for (const f of files) {
-      const r = await subirConforme({ tipo: "entrega", pedido_id: d.pedido_id, parada: d.paso.clave, parada_nombre: d.paso.nombre }, f);
+    for (const f0 of files) {
+      const dest = { tipo: "entrega", pedido_id: d.pedido_id, parada: d.paso.clave, parada_nombre: d.paso.nombre };
+      const f = await comprimirImagen(f0);
+      const item = { tipo: "foto", destino: dest, blob: f, nombre: f0.name || f.name || "foto.jpg", mime: f.type, desc: "Foto del remito", fotos: [{ pedido_id: d.pedido_id, parada: d.paso.clave }] };
+      if (sinSenal()) { await encolar({ scope, ...item }); continue; }
+      const r = await subirConforme(dest, f);
+      if (r.error && esErrorRed(r.error)) { await encolar({ scope, ...item }); continue; }
       if (r.error) { setError(r.error); break; }
     }
+    await refrescarCola();
     if (fotoRef.current) fotoRef.current.value = "";
     cargar();
   };
@@ -185,6 +229,12 @@ function MisPedidos({ profile }) {
 
   return (
     <NavBar profile={profile}>
+      {(guardadoA || pend.length > 0) && (
+        <div className="mx-3 md:mx-6 mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-900 space-y-1">
+          {guardadoA && <div>📶 <b>Sin señal.</b> Mostrando lo guardado a las {new Date(guardadoA).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}. Podés marcar las paradas igual: se guarda en el celular.</div>}
+          {pend.length > 0 && <div>⏳ <b>{pend.length === 1 ? "1 marca/foto" : `${pend.length} marcas/fotos`} por enviar.</b> Se mandan solas cuando vuelve la señal, con la hora en que las marcaste. <button type="button" onClick={sincronizar} className="underline">Reintentar ahora</button></div>}
+        </div>
+      )}
       <input ref={fotoRef} type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={(e) => subirFotoParada([...e.target.files])} />
       <div className="max-w-4xl mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-4">
         <header>

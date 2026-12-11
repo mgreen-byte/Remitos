@@ -20,12 +20,19 @@ export default function AuthGuard({ children, adminOnly, roles }) {
         router.replace("/login");
         return;
       }
-      const { data: profile, error } = await supabase
+      let { data: profile, error } = await supabase
         .from("profiles")
         .select("*, planta:plantas(id, nombre, punto_venta, activa, empresa)")
         .eq("id", session.user.id)
         .single();
       if (!active) return;
+      // Sin señal: se usa el perfil guardado la última vez (portal del transporte en ruta)
+      const clave = `perfil:${session.user.id}`;
+      if (error && (navigator.onLine === false || /fetch|network|load failed/i.test(String(error.message || "")))) {
+        try { const g = JSON.parse(localStorage.getItem(clave) || "null"); if (g) { profile = g; error = null; } } catch {}
+      } else if (profile) {
+        try { localStorage.setItem(clave, JSON.stringify(profile)); } catch {}
+      }
       if (error || !profile) {
         setState({ loading: false, profile: null, notice: "Tu usuario todavía no tiene un perfil configurado. Pedile al administrador que lo revise." });
         return;
