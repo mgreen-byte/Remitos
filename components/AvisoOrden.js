@@ -32,7 +32,7 @@ export default function AvisoOrden({ orden, lineas, plantas, profile, onCambio, 
     const planta = plantas.find((p) => p.id === pid) || { id: pid, nombre: "Planta" };
     const ls = esT ? lineas : lineas.filter((l) => l.planta_id === pid);
     const ultimo = avisos.find((a) => a.planta_id === pid) || null;
-    const m = armarAviso({ orden, lineas: ls, planta, cc, url, usuario: profile.nombre, anterior: ultimo });
+    const m = armarAviso({ orden, lineas: ls, planta, cc, url, usuario: profile.nombre, anterior: ultimo, origen: plantas.find((p) => p.id === orden.planta_origen_id), destino: plantas.find((p) => p.id === orden.planta_destino_id), urlTraslados: typeof window !== "undefined" ? `${urlBase()}/traslados` : "" });
     const estado = !ultimo ? "sin" : mismoAviso(ultimo.firma, orden, ls) ? "ok" : "cambio";
     return { planta, m, ultimo, estado };
   };
@@ -88,7 +88,7 @@ export default function AvisoOrden({ orden, lineas, plantas, profile, onCambio, 
           return (
             <div key={pid} className="px-3 py-2.5 text-[13px] space-y-1.5">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-medium text-stone-800">{planta.nombre}</span>
+                <span className="font-medium text-stone-800">{planta.nombre}</span>{esT && <span className="text-[11.5px] text-stone-500 ml-1">{planta.id === orden.planta_destino_id ? "(destino: recibe)" : "(origen: carga)"}</span>}
                 {esT && <span className="text-[11px] text-stone-500">{pid === orden.planta_origen_id ? "(origen)" : "(destino)"}</span>}
                 {estado === "sin" && <span className="text-[11px] font-medium rounded px-1.5 py-0.5 bg-amber-100 text-amber-800">sin avisar</span>}
                 {estado === "cambio" && <span className="text-[11px] font-medium rounded px-1.5 py-0.5 bg-red-100 text-red-700">cambió desde el último aviso</span>}
