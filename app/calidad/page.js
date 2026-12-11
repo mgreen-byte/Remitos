@@ -24,6 +24,8 @@ function CalidadInner({ profile }) {
   const [q, setQ] = useState("");
   const [fEstado, setFEstado] = useState("");
   const soloLectura = profile.rol === "consulta"; // solo vista: no cambia el estado de calidad
+  const verValores = ["admin", "logistica"].includes(profile.rol); // PG / CT e historial: solo Admin y Logística
+  const [editVal, setEditVal] = useState(null); // { k, pg, ct }
   const [fPlanta, setFPlanta] = useState(profile.consultaPlanta ? profile.planta_id : "");
   const [fCat, setFCat] = useRubro(); // filtro soja / maíz = selector global de la franja
   const [soloStock, setSoloStock] = useState(true);
@@ -50,6 +52,15 @@ function CalidadInner({ profile }) {
       if (!data || data.length < 1000) break;
     }
     const datos = await traerDatosLotes(supabase);
+    const vals = {};
+    if (verValores) {
+      for (let d = 0; ; d += 1000) {
+        const { data, error } = await supabase.from("calidad_valores").select("producto_id, lote_key, pg, ct").order("producto_id").order("lote_key").range(d, d + 999);
+        if (error || !data) break;
+        data.forEach((v) => { vals[calKey(v.producto_id, v.lote_key)] = v; });
+        if (data.length < 1000) break;
+      }
+    }
     const m = new Map();
     for (const l of lotes) {
       if (l.lote === "PALLETS") continue;
@@ -57,7 +68,7 @@ function CalidadInner({ profile }) {
       let f = m.get(k);
       if (!f) {
         const d = datos[k] || {};
-        f = { k, producto_id: l.producto_id, lote: String(l.lote).trim().toUpperCase(), producto: l.producto, estado: d.estado || "aprobado", calibre: d.calibre || "", kg: d.kg || null, stock: 0, danado: 0, plantas: [] };
+        f = { k, producto_id: l.producto_id, lote: String(l.lote).trim().toUpperCase(), producto: l.producto, estado: d.estado || "aprobado", calibre: d.calibre || "", kg: d.kg || null, pg: vals[k]?.pg != null ? Number(vals[k].pg) : null, ct: vals[k]?.ct != null ? Number(vals[k].ct) : null, stock: 0, danado: 0, plantas: [] };
         m.set(k, f);
       }
       f.stock += Number(l.stock);
@@ -83,6 +94,18 @@ function CalidadInner({ profile }) {
   const todos = visibles.length > 0 && visibles.every((f) => sel[f.k]);
   const resumen = ESTADOS_CALIDAD.map((e) => ({ ...e, n: filas.filter((f) => f.estado === e.v && (!soloStock || f.stock > 0)).length }));
 
+  const guardarVal = async () => {
+    const f = filas.find((x) => x.k === editVal.k);
+    const n = (t) => { const s = String(t ?? "").replace(",", ".").trim(); return s === "" ? null : Number(s); };
+    const pg = n(editVal.pg), ct = n(editVal.ct);
+    if ([pg, ct].some((x) => x != null && !(x >= 0 && x <= 100))) return setMsg({ tipo: "error", texto: "PG y CT van de 0 a 100." });
+    const { error } = await supabase.rpc("calidad_valores_set", { p_producto: f.producto_id, p_lote: f.lote, p_pg: pg, p_ct: ct });
+    if (error) return setMsg({ tipo: "error", texto: /calidad_valores_set/.test(error.message || "") ? "Falta correr migration_114.sql en Supabase." : friendlyError(error) });
+    setEditVal(null);
+    setFilas((xs) => xs.map((x) => (x.k === f.k ? { ...x, pg, ct } : x)));
+    setMsg({ tipo: "ok", texto: `PG / CT de ${f.lote} guardados.` });
+  };
+
   const aplicar = async () => {
     if (!nuevo || !idsSel.length) return;
     if (!(await confirmar(`¿Pasar ${idsSel.length} lote${idsSel.length === 1 ? "" : "s"} a "${calidadInfo(nuevo).t}"?`))) return;
@@ -106,10 +129,10 @@ function CalidadInner({ profile }) {
 
         <div className="flex flex-wrap gap-2">
           {!soloLectura && <button onClick={() => setPanel(panel === "archivo" ? "" : "archivo")} className={`text-[13px] px-3 py-1.5 rounded border ${panel === "archivo" ? "bg-stone-800 text-white border-stone-800" : "bg-white border-stone-300"}`}>📄 Actualizar desde archivo</button>}
-          <button onClick={() => setPanel(panel === "historial" ? "" : "historial")} className={`text-[13px] px-3 py-1.5 rounded border ${panel === "historial" ? "bg-stone-800 text-white border-stone-800" : "bg-white border-stone-300"}`}>🕓 Historial de cambios</button>
+          {verValores && <button onClick={() => setPanel(panel === "historial" ? "" : "historial")} className={`text-[13px] px-3 py-1.5 rounded border ${panel === "historial" ? "bg-stone-800 text-white border-stone-800" : "bg-white border-stone-300"}`}>🕓 Historial de cambios</button>}
         </div>
         {panel === "archivo" && !soloLectura && <CalidadArchivo filas={filas} onListo={cargar} />}
-        {panel === "historial" && <CalidadHistorial productos={Object.fromEntries(filas.map((f) => [f.producto_id, f.producto || {}]))} />}
+        {panel === "historial" && verValores && <CalidadHistorial productos={Object.fromEntries(filas.map((f) => [f.producto_id, f.producto || {}]))} />}
 
         <div className="flex flex-wrap gap-2">
           {resumen.map((e) => (
@@ -160,13 +183,15 @@ function CalidadInner({ profile }) {
                 <th className="text-left p-2">Producto</th>
                 <th className="text-left p-2">Lote</th>
                 <th className="text-left p-2">Estado</th>
+                {verValores && <th className="text-right p-2" title="Poder germinativo">PG</th>}
+                {verValores && <th className="text-right p-2" title="Cold test">CT</th>}
                 <th className="text-right p-2">Stock</th>
                 <th className="text-left p-2 hidden md:table-cell">Plantas</th>
               </tr>
             </thead>
             <tbody>
-              {cargando && <tr><td colSpan={6} className="p-6 text-center text-stone-400">Cargando…</td></tr>}
-              {!cargando && !visibles.length && <tr><td colSpan={6} className="p-6 text-center text-stone-400">No hay lotes con esos filtros.</td></tr>}
+              {cargando && <tr><td colSpan={verValores ? 8 : 6} className="p-6 text-center text-stone-400">Cargando…</td></tr>}
+              {!cargando && !visibles.length && <tr><td colSpan={verValores ? 8 : 6} className="p-6 text-center text-stone-400">No hay lotes con esos filtros.</td></tr>}
               {visibles.map((f) => (
                 <tr key={f.k} className={`border-t border-stone-100 ${soloLectura ? "" : "cursor-pointer"} ${sel[f.k] ? "bg-emerald-50" : ""}`} onClick={() => !soloLectura && setSel({ ...sel, [f.k]: !sel[f.k] })}>
                   <td className="p-2 pl-4">{!soloLectura && <input type="checkbox" checked={!!sel[f.k]} onChange={() => {}} />}</td>
@@ -176,6 +201,19 @@ function CalidadInner({ profile }) {
                     <span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${calidadInfo(f.estado).cls}`}>{calidadInfo(f.estado).t}</span>
                     {f.danado > 0 && <span className="ml-1 text-[11px] font-semibold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800">{fmtNum(f.danado)} dañ.</span>}
                   </td>
+                  {verValores && (editVal?.k === f.k ? (
+                    <td colSpan={2} className="p-1 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <input value={editVal.pg} onChange={(e) => setEditVal({ ...editVal, pg: e.target.value })} placeholder="PG" className="w-14 border border-stone-300 rounded px-1 py-0.5 text-right text-[13px]" />
+                      <input value={editVal.ct} onChange={(e) => setEditVal({ ...editVal, ct: e.target.value })} placeholder="CT" className="w-14 ml-1 border border-stone-300 rounded px-1 py-0.5 text-right text-[13px]" />
+                      <button onClick={guardarVal} className="ml-1 text-[12px] px-2 py-0.5 rounded bg-emerald-700 text-white">OK</button>
+                      <button onClick={() => setEditVal(null)} className="ml-1 text-[12px] text-stone-500 underline">×</button>
+                    </td>
+                  ) : (
+                    <>
+                      <td className="p-2 text-right tabular-nums" onClick={(e) => { e.stopPropagation(); setEditVal({ k: f.k, pg: f.pg ?? "", ct: f.ct ?? "" }); }} title="Tocá para cargar PG y CT">{f.pg ?? <span className="text-stone-300">✏</span>}</td>
+                      <td className="p-2 text-right tabular-nums" onClick={(e) => { e.stopPropagation(); setEditVal({ k: f.k, pg: f.pg ?? "", ct: f.ct ?? "" }); }} title="Tocá para cargar PG y CT">{f.ct ?? <span className="text-stone-300">✏</span>}</td>
+                    </>
+                  ))}
                   <td className="p-2 text-right font-semibold">{fmtNum(f.stock)}</td>
                   <td className="p-2 text-[12px] text-stone-500 hidden md:table-cell">{f.plantas.map((p) => `${p.nombre} (${fmtNum(p.stock)})`).join(" · ")}</td>
                 </tr>

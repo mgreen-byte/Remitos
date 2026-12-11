@@ -41,7 +41,10 @@ export default function CalidadHistorial({ productos }) {
                     <td className="px-2 py-1 whitespace-nowrap">{fh(r.created_at)}</td>
                     <td className="px-2 py-1">{p ? nombreConPresentacion(p.nombre, p.presentacion) : "—"}</td>
                     <td className="px-2 py-1 font-mono whitespace-nowrap">{r.lote_key}</td>
-                    <td className="px-2 py-1 whitespace-nowrap">{chip(r.estado_anterior)} → {chip(r.estado_nuevo)}</td>
+                    <td className="px-2 py-1 whitespace-nowrap">
+                      {r.estado_anterior !== r.estado_nuevo && <>{chip(r.estado_anterior)} → {chip(r.estado_nuevo)}</>}
+                      {r.cambia_valores && <div className="text-[12px] text-stone-700">{[r.pg_antes !== r.pg_despues && `PG ${r.pg_antes ?? "—"} → ${r.pg_despues ?? "—"}`, r.ct_antes !== r.ct_despues && `CT ${r.ct_antes ?? "—"} → ${r.ct_despues ?? "—"}`].filter(Boolean).join(" · ")}</div>}
+                    </td>
                     <td className="px-2 py-1">{r.origen === "archivo" ? <span title={r.archivo || ""}>📄 {r.archivo || "archivo"}</span> : "A mano"}</td>
                     <td className="px-2 py-1 text-stone-600">{r.usuario_nombre || "—"}</td>
                   </tr>
