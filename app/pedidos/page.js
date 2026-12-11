@@ -6,7 +6,7 @@ import { cargarViajes, textoViaje, tituloViaje } from "@/lib/viajes";
 // transportes del portal, que la acepta (cargando chofer y patentes) o la rechaza.
 import { ListaConformesEntrega } from "@/components/ConformeEntrega";
 import { puedeBorrar as puedeBorrarConf } from "@/lib/conformes";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
 import PedidoUnidad from "@/components/PedidoUnidad";
@@ -496,6 +496,16 @@ function Pedidos({ profile }) {
   const manana = new Date(Date.now() + 864e5).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
   const cerrado = (x) => ["finalizado", "cancelado", "remitida", "retira", "desestimado"].includes(x.estado);
   const [agruparPor, setAgruparPor] = usePref("pedidosAgrupar", "fecha");
+  const [vista, setVista] = usePref("pedidosVista", "lista");
+  const [ancho, setAncho] = useState(false); // la planilla solo en pantallas anchas
+  useEffect(() => {
+    const m = window.matchMedia("(min-width: 1024px)");
+    setAncho(m.matches);
+    const h = (e) => setAncho(e.matches);
+    m.addEventListener("change", h);
+    return () => m.removeEventListener("change", h);
+  }, []);
+  const enPlanilla = vista === "planilla" && ancho;
   const pl = usePlegados("pedidosPlegados");
   const grupos = useMemo(() => {
     if (agruparPor === "fecha" && !["carga", "carga_desc"].includes(orden)) return [{ k: "", t: "", xs: visibles }];
@@ -536,7 +546,7 @@ function Pedidos({ profile }) {
     const seg = pidX && !(x.k === "o" ? pedidos[x.f.o.id]?.entrega_at : x.pi?.pedido?.entrega_at) ? resumenSeguimiento(marcas[pidX] || []) : null;
     return (
       <div key={x.id} className={`border-b border-stone-100 last:border-b-0 ${abierta ? "bg-stone-50/70" : ""}`}>
-        <div onClick={() => abrir(x.id)} className={`cursor-pointer px-3 py-2 hover:bg-emerald-50/40 grid grid-cols-[22px_minmax(0,1fr)_14px] lg:grid-cols-[22px_82px_140px_minmax(0,1fr)_110px_180px_140px_14px] gap-x-3 gap-y-0.5 items-center text-[13px] ${atras ? "border-l-[3px] border-l-red-400" : "border-l-[3px] border-l-transparent"}`}>
+        <div onClick={() => abrir(x.id)} className={`cursor-pointer px-3 py-2 hover:bg-emerald-50/40 grid grid-cols-[22px_minmax(0,1fr)_14px] lg:grid-cols-[22px_86px_190px_minmax(0,2fr)_120px_minmax(200px,1fr)_190px_14px] gap-x-3 gap-y-0.5 items-center text-[13px] ${atras ? "border-l-[3px] border-l-red-400" : "border-l-[3px] border-l-transparent"}`}>
           <span onClick={(ev) => ev.stopPropagation()}>{conSel && <input type="checkbox" checked={sel.has(x.id)} onChange={() => alternar(x.id)} className="w-4 h-4 align-middle" />}</span>
           {/* Celular: todo en una celda */}
           <div className="lg:hidden min-w-0">
@@ -552,19 +562,19 @@ function Pedidos({ profile }) {
           {/* Escritorio: columnas */}
           <span className={`hidden lg:block tabular-nums ${atras ? "text-red-700 font-semibold" : f === hoy ? "text-emerald-700 font-semibold" : "text-stone-700"}`}>{f ? (f === hoy ? "HOY" : fmtFecha(f)) : "—"}{x.k === "o" && x.f.o.hora_presentacion ? <span className="block text-[11.5px] font-normal text-stone-600">{String(x.f.o.hora_presentacion).slice(0, 5)} hs</span> : null}</span>
           <span className="hidden lg:flex items-center gap-1.5 min-w-0">
-            <b className="truncate">{r.numero}</b>
+            <b className="whitespace-nowrap">{r.numero}</b>
             {r.chip && <span className={`shrink-0 text-[10.5px] rounded px-1 py-px ${r.chip[1]}`}>{r.chip[0]}</span>}
           </span>
           <span className="hidden lg:block min-w-0">
-            <span className="block truncate" title={`${r.origen} → ${r.destino}`}>{r.origen} <span className="text-stone-400">→</span> {r.destino}</span>
-            {r.sub && <span className="block truncate text-[11.5px] text-stone-500" title={r.sub}>{r.sub}</span>}
+            <span className="block">{r.origen} <span className="text-stone-400">→</span> {r.destino}</span>
+            {r.sub && <span className="block text-[11.5px] text-stone-500">{r.sub}</span>}
           </span>
           <span className="hidden lg:block text-right min-w-0">
             <span className="block truncate" title={r.carga}>{r.carga}</span>
             {r.kg && <span className="block text-[11.5px] text-stone-500">{r.kg}</span>}
           </span>
           <span className="hidden lg:block min-w-0">
-            {r.transp ? <span className="block truncate" title={r.transp}>{r.transp}</span> : <span className="text-stone-400">—</span>}
+            {r.transp ? <span className="block">{r.transp}</span> : <span className="text-stone-400">—</span>}
             <span className="block truncate text-[11.5px] text-stone-500">{r.patente || r.unidad || ""}</span>
           </span>
           <span className="hidden lg:flex flex-col items-start gap-0.5">
@@ -578,6 +588,55 @@ function Pedidos({ profile }) {
         </div>
         {abierta && <div className="mx-3 mb-3 rounded-md border border-stone-200 bg-white p-3">{x.k === "i" ? detalleInterno(x) : detalleOrden(x)}</div>}
       </div>
+    );
+  };
+  // Vista Planilla: una fila por viaje con todas las columnas, el texto baja de renglón (no se corta)
+  const datosPlanilla = (x) => {
+    const r = resumenFila(x);
+    if (x.k === "o") {
+      const { f } = x; const o = f.o;
+      return { ...r, tipo: o.modalidad === "traslado" ? "Traslado" : "Cliente", origenes: f.deps.join(" / ") || "—", destinos: f.dest.join(" / ") || "—", quien: f.clientes.join(" / "), u: f.u ? `${fmtNum(f.u)} u.` : "", kgN: f.kg ? `${fmtNum(Math.round(f.kg))}` : "", hora: o.hora_presentacion ? String(o.hora_presentacion).slice(0, 5) : "" };
+    }
+    const pi = x.pi;
+    const paradas = (pi.paradas || []).map((p) => nombrePunto(p)).filter(Boolean);
+    return { ...r, tipo: "Interno", origenes: nombrePunto(pi.carga) || "—", destinos: [...paradas, nombrePunto(pi.descarga)].filter(Boolean).join(" / ") || "—", quien: [pi.area, pi.solicitante_nombre].filter(Boolean).join(" · "), u: [pi.tipo_carga, pi.bolsas ? `${fmtNum(pi.bolsas)} bolsas` : ""].filter(Boolean).join(" · "), kgN: pi.kg ? fmtNum(pi.kg) : "", hora: pi.hora ? String(pi.hora).slice(0, 5) : "" };
+  };
+  const COLS_PLANILLA = 11;
+  const filaPlanilla = (x) => {
+    const r = datosPlanilla(x);
+    const f = datos(x).fecha;
+    const [et0, cls] = ESTADOS_PEDIDO[x.estado] || ["", ""];
+    const et = { por_confirmar: "Por confirmar", falta_unidad: "Falta la unidad", aceptado: "Programado", rechazado: "Rechazado", retira: "Retira / sin pedido", remitida: "Remitida", desestimado: "Desestimado", cancelado: "Cancelado" }[x.estado] || et0;
+    const abierta = abiertos.has(x.id);
+    const atras = f && f < hoy && !cerrado(x);
+    const pidX = x.k === "o" ? pedidos[x.f.o.id]?.id : x.pi?.pedido?.id;
+    const seg = pidX && !(x.k === "o" ? pedidos[x.f.o.id]?.entrega_at : x.pi?.pedido?.entrega_at) ? resumenSeguimiento(marcas[pidX] || []) : null;
+    const vj = viajes[`${x.k}:${x.id}`];
+    const td = "px-2 py-1.5 align-top";
+    return (
+      <Fragment key={x.id}>
+        <tr onClick={() => abrir(x.id)} className={`cursor-pointer border-t border-stone-100 hover:bg-emerald-50/40 ${abierta ? "bg-stone-50" : ""}`}>
+          <td className={`${td} ${atras ? "border-l-[3px] border-l-red-400" : "border-l-[3px] border-l-transparent"}`} onClick={(ev) => ev.stopPropagation()}>{conSel && <input type="checkbox" checked={sel.has(x.id)} onChange={() => alternar(x.id)} className="w-4 h-4 align-middle" />}</td>
+          <td className={`${td} whitespace-nowrap tabular-nums ${atras ? "text-red-700 font-semibold" : f === hoy ? "text-emerald-700 font-semibold" : ""}`}>{f ? (f === hoy ? "HOY" : fmtFecha(f)) : "—"}{r.hora && <div className="text-[11.5px] font-normal text-stone-600">{r.hora} hs</div>}</td>
+          <td className={`${td} whitespace-nowrap`}><b>{r.numero}</b><div><span className={`text-[10.5px] rounded px-1 py-px ${r.tipo === "Traslado" ? "bg-violet-100 text-violet-800" : r.tipo === "Interno" ? "bg-teal-100 text-teal-800" : "bg-stone-100 text-stone-700"}`}>{r.tipo}</span></div></td>
+          <td className={`${td} min-w-[130px]`}>{r.origenes}</td>
+          <td className={`${td} min-w-[170px]`}>{r.destinos}</td>
+          <td className={`${td} min-w-[170px] text-stone-600`}>{r.quien}</td>
+          <td className={`${td} text-right whitespace-nowrap tabular-nums`}>{r.u}{r.kgN && <div className="text-[11.5px] text-stone-500">{r.kgN} kg</div>}</td>
+          <td className={`${td} min-w-[160px]`}>{r.transp || <span className="text-stone-400">—</span>}</td>
+          <td className={`${td} whitespace-nowrap`}>{r.patente || "—"}{r.unidad && <div className="text-[11.5px] text-stone-500 whitespace-normal min-w-[90px]">{r.unidad}</div>}</td>
+          <td className={`${td} whitespace-nowrap`}><span className={`text-[11.5px] font-medium rounded px-1.5 py-0.5 ${cls}`}>{et}</span></td>
+          <td className={`${td} text-[11.5px] space-y-0.5 min-w-[150px]`}>
+            {r.sinAvisar && <div className="text-amber-700">✉ sin avisar</div>}
+            {vj && <div className="text-indigo-800" title={tituloViaje(vj)}>🔗 con {vj.otros.join(", ")}</div>}
+            {(confEnt[pidX] || []).length > 0 && <div className="text-emerald-700">📎 remito conformado</div>}
+            {seg && <div className="text-indigo-800">📍 {seg.texto}</div>}
+          </td>
+        </tr>
+        {abierta && (
+          <tr><td colSpan={COLS_PLANILLA} className="px-3 pb-3 bg-stone-50"><div className="rounded-md border border-stone-200 bg-white p-3">{x.k === "i" ? detalleInterno(x) : detalleOrden(x)}</div></td></tr>
+        )}
+      </Fragment>
     );
   };
   const detalleOrden = (x) => {
@@ -627,7 +686,7 @@ function Pedidos({ profile }) {
 
   return (
     <NavBar profile={profile}>
-      <div className="max-w-7xl mx-auto px-3 md:px-6 py-4 md:py-8 space-y-3">
+      <div className="max-w-[1700px] mx-auto px-3 md:px-6 py-4 md:py-6 space-y-3">
         <header className="relative">
           <a href="/pedido-interno" className="float-right ml-3 px-3 py-2 rounded-md bg-emerald-700 text-white text-[13px] font-medium">+ Pedido interno</a>
           <h1 className="text-[22px] font-semibold text-stone-900">Pedidos de unidad</h1>
@@ -694,10 +753,36 @@ function Pedidos({ profile }) {
         {cargando && <div className="text-sm text-stone-500">Cargando…</div>}
         {!cargando && !visibles.length && <div className="panel p-5 text-sm text-stone-500">No hay pedidos en esta pestaña.</div>}
 
-        {visibles.length > 0 && <BarraGrupos por={agruparPor} setPor={setAgruparPor} grupos={grupos.filter((g) => g.k)} pl={pl} />}
         {visibles.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex-1 min-w-0"><BarraGrupos por={agruparPor} setPor={setAgruparPor} grupos={grupos.filter((g) => g.k)} pl={pl} /></div>
+            <div className="hidden lg:inline-flex rounded-md border border-stone-300 overflow-hidden text-[13px]">
+              {[["lista", "Lista"], ["planilla", "Planilla"]].map(([k, t]) => <button key={k} onClick={() => setVista(k)} className={`px-3 py-1.5 ${vista === k ? "bg-stone-800 text-white" : "bg-white text-stone-700"}`}>{t}</button>)}
+            </div>
+          </div>
+        )}
+        {visibles.length > 0 && enPlanilla && (
+          <div className="rounded-lg border border-stone-200 bg-white overflow-x-auto">
+            <table className="w-full min-w-[1150px] text-[12.5px]">
+              <thead className="sticky top-0 z-10">
+                <tr className="bg-stone-50 border-b border-stone-200 text-left text-[11px] font-semibold uppercase tracking-wide text-stone-500">
+                  {["", "Carga", "Pedido", "Origen", "Destino", "Cliente / área", "Mercadería", "Transporte", "Patente · unidad", "Estado", "Avisos"].map((h, i) => <th key={i} className={`px-2 py-2 whitespace-nowrap ${h === "Mercadería" ? "text-right" : ""}`}>{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {grupos.map((g) => (
+                  <Fragment key={g.k || "todo"}>
+                    {g.k && <tr><td colSpan={COLS_PLANILLA} className="p-0"><CabeceraGrupo g={g} plegado={pl.plegados.has(g.k)} onClick={() => pl.alternar(g.k)} /></td></tr>}
+                    {!(g.k && pl.plegados.has(g.k)) && g.xs.map((x) => filaPlanilla(x))}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {visibles.length > 0 && !enPlanilla && (
           <div className="rounded-lg border border-stone-200 bg-white overflow-hidden">
-            <div className="hidden lg:grid grid-cols-[22px_82px_140px_minmax(0,1fr)_110px_180px_140px_14px] gap-3 px-3 py-2 bg-stone-50 border-b border-stone-200 text-[11px] font-semibold uppercase tracking-wide text-stone-500">
+            <div className="hidden lg:grid grid-cols-[22px_86px_190px_minmax(0,2fr)_120px_minmax(200px,1fr)_190px_14px] gap-3 px-3 py-2 bg-stone-50 border-b border-stone-200 text-[11px] font-semibold uppercase tracking-wide text-stone-500">
               <span />
               <span>Carga</span>
               <span>Pedido</span>
