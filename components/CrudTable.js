@@ -232,29 +232,30 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
         </div>
       )}
       <div className="panel overflow-x-auto">
+        {/* Primera columna (y la de selección) fija a la izquierda y "Editar" fija a la derecha, para ubicarse al mover la tabla */}
         <table className="tabla-movil w-full text-sm">
           <thead className="text-xs text-stone-500 bg-stone-50">
             <tr>
               {multiDelete && canDelete && (
-                <th className="p-2 pl-4 w-8">
+                <th className="p-2 pl-4 w-[44px] md:sticky md:left-0 md:z-[2] bg-stone-50">
                   <input type="checkbox" title="Seleccionar todos" checked={ordenadas.length > 0 && ordenadas.every((r) => sel[r.id])}
                     onChange={(e) => setSel(e.target.checked ? Object.fromEntries(ordenadas.map((r) => [r.id, true])) : {})} />
                 </th>
               )}
-              {columns.map((c) => (
-                <th key={c.key} className="text-left p-2 first:pl-4 align-bottom leading-tight min-w-[80px] max-w-[190px] cursor-pointer select-none hover:text-stone-800" onClick={() => ordenarPor(c.key)} title="Tocá para ordenar">
+              {columns.map((c, ci) => (
+                <th key={c.key} className={`text-left p-2 first:pl-4 align-bottom leading-tight min-w-[80px] max-w-[190px] cursor-pointer select-none hover:text-stone-800 ${ci === 0 ? `md:sticky md:z-[2] bg-stone-50 md:shadow-[inset_-1px_0_0_#e7e5e4] ${multiDelete && canDelete ? "md:left-[44px]" : "md:left-0 md:pl-4"}` : ""}`} onClick={() => ordenarPor(c.key)} title="Tocá para ordenar">
                   {c.label}
                   <span className="ml-1 text-emerald-700">{orden?.key === c.key ? (orden.dir === "asc" ? "▲" : "▼") : ""}</span>
                 </th>
               ))}
-              <th className="p-2"></th>
+              <th className="p-2 md:sticky md:right-0 md:z-[2] bg-stone-50"></th>
             </tr>
           </thead>
           <tbody>
             {canAdd && (
               <tr className="border-t border-stone-100">
                 <td colSpan={columns.length + 1 + (multiDelete && canDelete ? 1 : 0)} className="p-2 pl-4">
-                  <button onClick={() => { setMsg(""); setEdit({ id: null, data: vacio() }); }} className="text-emerald-700 text-sm font-medium">
+                  <button onClick={() => { setMsg(""); setEdit({ id: null, data: vacio() }); }} className="text-emerald-700 text-sm font-medium md:sticky md:left-4">
                     + Agregar
                   </button>
                 </td>
@@ -267,18 +268,17 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
                 </td>
               </tr>
             )}
-            {ordenadas.map((r) =>
-              (
+            {ordenadas.map((r) => { const fondo = edit?.id === r.id ? "bg-amber-50" : sel[r.id] ? "bg-red-50" : "bg-white"; return (
                 <tr key={r.id} className={`border-t border-stone-100 ${sel[r.id] ? "bg-red-50" : ""} ${edit?.id === r.id ? "bg-amber-50" : ""}`}>
                   {multiDelete && canDelete && (
-                    <td className="p-2 pl-4"><input type="checkbox" checked={!!sel[r.id]} onChange={(e) => setSel({ ...sel, [r.id]: e.target.checked })} /></td>
+                    <td className={`p-2 pl-4 w-[44px] md:sticky md:left-0 md:z-[1] ${fondo}`}><input type="checkbox" checked={!!sel[r.id]} onChange={(e) => setSel({ ...sel, [r.id]: e.target.checked })} /></td>
                   )}
-                  {columns.map((c) => (
-                    <td key={c.key} className="p-2 first:pl-4 whitespace-nowrap max-w-[300px] overflow-hidden text-ellipsis" title={typeof r[c.key] === "string" && r[c.key].length > 30 ? r[c.key] : undefined}>
+                  {columns.map((c, ci) => (
+                    <td key={c.key} className={`p-2 first:pl-4 whitespace-nowrap max-w-[300px] overflow-hidden text-ellipsis ${ci === 0 ? `md:sticky md:z-[1] ${fondo} md:shadow-[inset_-1px_0_0_#e7e5e4] ${multiDelete && canDelete ? "md:left-[44px]" : "md:left-0 md:pl-4"}` : ""}`} title={typeof r[c.key] === "string" && r[c.key].length > 30 ? r[c.key] : undefined}>
                       {mostrar(c, r)}
                     </td>
                   ))}
-                  <td className="p-2 whitespace-nowrap text-right">
+                  <td className={`p-2 whitespace-nowrap text-right md:sticky md:right-0 md:z-[1] ${fondo} md:shadow-[inset_1px_0_0_#e7e5e4]`}>
                     <button onClick={() => { setMsg(""); setEdit({ id: r.id, data: { ...vacio(), ...r }, fila: r }); }} className="text-xs text-emerald-700 hover:underline mr-2">
                       Editar
                     </button>
@@ -289,8 +289,7 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
                     )}
                   </td>
                 </tr>
-              )
-            )}
+              ); })}
           </tbody>
         </table>
       </div>
