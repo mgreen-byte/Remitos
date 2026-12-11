@@ -8,6 +8,8 @@ import { supabase } from "@/lib/supabaseClient";
 import { fmtNum, norm, friendlyError, nombreConPresentacion } from "@/lib/util";
 import { ESTADOS_CALIDAD, calidadInfo, calKey, traerDatosLotes } from "@/lib/calidad";
 import { useRubro, plantaPasa } from "@/lib/rubro";
+import CalidadArchivo from "@/components/CalidadArchivo";
+import CalidadHistorial from "@/components/CalidadHistorial";
 
 export default function CalidadPage() {
   return <AuthGuard roles={["admin", "logistica", "consulta"]}>{(profile) => <CalidadInner profile={profile} />}</AuthGuard>;
@@ -29,6 +31,7 @@ function CalidadInner({ profile }) {
   const [nuevo, setNuevo] = useState("");
   const [msg, setMsg] = useState({ tipo: "", texto: "" });
   const [busy, setBusy] = useState(false);
+  const [panel, setPanel] = useState(""); // "archivo" | "historial"
 
   const cargar = async () => {
     setCargando(true);
@@ -100,6 +103,13 @@ function CalidadInner({ profile }) {
           <h1 className="text-xl font-semibold text-stone-900">Calidad</h1>
           <p className="text-[13px] text-stone-500">Estado de calidad de cada lote. Vale para el lote en todas las plantas y no mueve stock. Solo los lotes aprobados se pueden remitir a clientes.</p>
         </div>
+
+        <div className="flex flex-wrap gap-2">
+          {!soloLectura && <button onClick={() => setPanel(panel === "archivo" ? "" : "archivo")} className={`text-[13px] px-3 py-1.5 rounded border ${panel === "archivo" ? "bg-stone-800 text-white border-stone-800" : "bg-white border-stone-300"}`}>📄 Actualizar desde archivo</button>}
+          <button onClick={() => setPanel(panel === "historial" ? "" : "historial")} className={`text-[13px] px-3 py-1.5 rounded border ${panel === "historial" ? "bg-stone-800 text-white border-stone-800" : "bg-white border-stone-300"}`}>🕓 Historial de cambios</button>
+        </div>
+        {panel === "archivo" && !soloLectura && <CalidadArchivo filas={filas} onListo={cargar} />}
+        {panel === "historial" && <CalidadHistorial productos={Object.fromEntries(filas.map((f) => [f.producto_id, f.producto || {}]))} />}
 
         <div className="flex flex-wrap gap-2">
           {resumen.map((e) => (
