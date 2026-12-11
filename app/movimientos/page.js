@@ -64,12 +64,17 @@ const remitosTxt = (x) => (x.remitos || []).map((r) => r.numero).join(", ");
 const num = (v) => (v == null || v === "" ? null : Number(v));
 // Camión: el de la orden / pedido; si no, el de los remitos
 const camion = (x) => {
-  const r = (x.remitos || []).find((y) => y.chasis) || {};
+  const r = (x.remitos || []).find((y) => y.chasis) || (x.remitos || [])[0] || {};
+  const transpAsig = x.transporte || x.pedido?.transporte;
+  const chofAsig = x.chofer?.nombre;
+  const dni = chofAsig ? x.chofer?.dni || "" : r.chofer ? r.chofer_cuil || "" : "";
   return {
-    transporte: x.transporte || x.pedido?.transporte || r.transporte || "",
-    chofer: x.chofer?.nombre || r.chofer || "",
-    doc: x.chofer?.dni ? fmtDocChofer(x.chofer.dni) : "",
-    dni: x.chofer?.dni || "",
+    transporte: transpAsig || r.transporte || "",
+    // CUIT del transporte asignado (maestro); si el camión sale del remito, el CUIT escrito en el remito
+    cuit: transpAsig ? x.transporte_cuit || "" : r.transporte ? r.transporte_cuit || "" : "",
+    chofer: chofAsig || r.chofer || "",
+    doc: dni ? fmtDocChofer(dni) : "",
+    dni,
     chasis: x.chasis || r.chasis || "",
     acoplado: x.acoplado || r.acoplado || "",
   };
@@ -122,7 +127,7 @@ function filaPlanilla(x, plata = false) {
     Remito: remitosTxt(x), CPE: x.cpe || "", Kms: num(x.km) ?? "", Recorrido: x.recorrido || "",
     "KG Enviados": env ?? "", "KG Descargados": desc ?? "", "Dif. Env/Desc": env != null && desc != null ? desc - env : "",
     Solicita: x.solicita || "N/A",
-    Transporte: x.cam.transporte ? `${x.cam.transporte}${x.transporte_cuit ? ` - [${String(x.transporte_cuit).replace(/\D/g, "")}]` : ""}` : "",
+    Transporte: x.cam.transporte ? `${x.cam.transporte}${x.cam.cuit ? ` - [${String(x.cam.cuit).replace(/\D/g, "")}]` : ""}` : "",
     Chofer: x.cam.chofer ? `${x.cam.chofer}${x.cam.dni ? ` - [${String(x.cam.dni).replace(/\D/g, "")}]` : ""}` : "",
     Chasis: x.cam.chasis, Acoplado: x.cam.acoplado, Equipo: x.pedido?.tipo_equipo || "",
     ...p,
@@ -533,7 +538,7 @@ function Detalle({ x, profile, esAdmin, plata, tarifasL, onCerrar, listas, tipos
                 <D l="Km" v={x.km != null ? `${fmtNum(x.km)} km` : ""} />
               </Sec>
               <Sec t="Transporte">
-                <D l="Transporte" v={[x.cam.transporte, x.transporte_cuit ? `CUIT ${x.transporte_cuit}` : ""].filter(Boolean).join(" · ")} />
+                <D l="Transporte" v={[x.cam.transporte, x.cam.cuit ? `CUIT ${x.cam.cuit}` : ""].filter(Boolean).join(" · ")} />
                 <D l="Chofer" v={[x.cam.chofer, x.cam.doc].filter(Boolean).join(" · ")} />
                 <D l="Patentes / equipo" v={[[x.cam.chasis, x.cam.acoplado].filter(Boolean).join(" / "), x.pedido?.tipo_equipo].filter(Boolean).join(" · ")} />
               </Sec>
