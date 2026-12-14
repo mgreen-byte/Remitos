@@ -168,6 +168,7 @@ export default function NavBar({ profile, children }) {
     ...(rol === "admin" ? [["/graneles", "Graneles", "graneles"]] : []),
     ...(rol === "admin" || rol === "logistica" ? [["/calculadora", "Calculadora de fletes", "calculadora"]] : []),
     ["/stock", "Stock", "stock"],
+    ...(rol === "admin" || rol === "logistica" || rol === "consulta" ? [["/intermedio", "Stock intermedio", "stock"]] : []),
     ...(rol === "admin" || rol === "logistica" || rol === "consulta" ? [["/calidad", "Calidad", "calidad"]] : []),
     ["/traslados", "Traslados", "traslados"],
     ...(profile?.consultaPlanta ? [] : [["/talonarios", "Talonarios", "talonarios"]]),
@@ -183,7 +184,7 @@ export default function NavBar({ profile, children }) {
   const hrefDe = (href) => (href === "/sugerencias" && pathname !== "/sugerencias" ? `/sugerencias?desde=${encodeURIComponent(pathname || "")}` : href);
   if (rol) items.push(["/ayuda", "Instructivo", "ayuda"], ["/sugerencias", "Sugerencias", "sugerencias"]);
   // Secciones del menú (solo títulos; los permisos de cada entrada no cambian).
-  const GRUPO = { "/inicio": "Operación", "/generar": "Operación", "/ordenes": "Operación", "/pedidos": "Operación", "/mis-pedidos": "Operación", "/solicitudes": "Operación", "/pedido-interno": "Operación", "/traslados": "Operación", "/historial": "Operación", "/conformes": "Operación", "/stock": "Stock", "/calidad": "Stock", "/talonarios": "Fiscal", "/cot": "Fiscal", "/despachos": "Análisis", "/movimientos": "Análisis", "/graneles": "Análisis", "/calculadora": "Análisis", "/reportes": "Análisis", "/sugerencias": "Ayuda", "/ayuda": "Ayuda" };
+  const GRUPO = { "/inicio": "Operación", "/generar": "Operación", "/ordenes": "Operación", "/pedidos": "Operación", "/mis-pedidos": "Operación", "/solicitudes": "Operación", "/pedido-interno": "Operación", "/traslados": "Operación", "/historial": "Operación", "/conformes": "Operación", "/stock": "Stock", "/intermedio": "Stock", "/calidad": "Stock", "/talonarios": "Fiscal", "/cot": "Fiscal", "/despachos": "Análisis", "/movimientos": "Análisis", "/graneles": "Análisis", "/calculadora": "Análisis", "/reportes": "Análisis", "/sugerencias": "Ayuda", "/ayuda": "Ayuda" };
   const ORDEN_GRUPOS = ["Operación", "Stock", "Fiscal", "Análisis", "Configuración", "Ayuda"];
   const grupoDe = (href) => GRUPO[href] || "Configuración";
   const secciones = ORDEN_GRUPOS.map((g) => [g, items.filter((it) => grupoDe(it[0]) === g)]).filter(([, its]) => its.length);
