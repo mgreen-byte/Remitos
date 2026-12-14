@@ -20,6 +20,11 @@ export default function AuthGuard({ children, adminOnly, roles }) {
         router.replace("/login");
         return;
       }
+      // Clave temporal puesta por el administrador: primero tiene que elegir la suya
+      if (session.user.app_metadata?.debe_cambiar_clave) {
+        router.replace("/cambiar-clave");
+        return;
+      }
       let { data: profile, error } = await supabase
         .from("profiles")
         .select("*, planta:plantas(id, nombre, punto_venta, activa, empresa)")

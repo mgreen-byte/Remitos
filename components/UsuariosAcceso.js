@@ -1,0 +1,152 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "@/lib/supabaseClient";
+import { apiUsuarios, claveTemporal } from "@/lib/usuarios";
+
+const fmtIngreso = (t) => (t ? new Date(t).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nunca");
+
+// Administración → Usuarios: alta de usuarios y clave nueva (solo Administrador).
+export default function UsuariosAcceso({ onCreado }) {
+  const [lista, setLista] = useState(null);
+  const [error, setError] = useState("");
+  const [busca, setBusca] = useState("");
+  const [abierto, setAbierto] = useState(false);
+  const [alta, setAlta] = useState(null); // { email, nombre, clave }
+  const [fila, setFila] = useState(null); // { id, clave }
+  const [hecho, setHecho] = useState(null); // { quien, email, clave, nuevo }
+  const [ocupado, setOcupado] = useState(false);
+
+  const cargar = async () => {
+    setError("");
+    try {
+      const [{ usuarios }, { data: perfiles }] = await Promise.all([apiUsuarios("lista"), supabase.from("profiles").select("id, nombre, activo")]);
+      const pm = Object.fromEntries((perfiles || []).map((p) => [p.id, p]));
+      setLista(usuarios.map((u) => ({ ...u, nombre: pm[u.id]?.nombre || "", activo: pm[u.id]?.activo !== false })).sort((a, b) => (a.nombre || a.email).localeCompare(b.nombre || b.email)));
+    } catch (x) {
+      setError(x.message);
+      setLista([]);
+    }
+  };
+  useEffect(() => { if (abierto && lista === null) cargar(); }, [abierto]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const vis = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    return (lista || []).filter((u) => !q || `${u.nombre} ${u.email}`.toLowerCase().includes(q));
+  }, [lista, busca]);
+
+  const crear = async (e) => {
+    e.preventDefault();
+    setOcupado(true); setError("");
+    try {
+      await apiUsuarios("crear", alta);
+      setHecho({ quien: alta.nombre.toUpperCase(), email: alta.email.trim().toLowerCase(), clave: alta.clave, nuevo: true });
+      setAlta(null);
+      await cargar();
+      onCreado && onCreado();
+    } catch (x) { setError(x.message); }
+    setOcupado(false);
+  };
+
+  const ponerClave = async (u) => {
+    setOcupado(true); setError("");
+    try {
+      await apiUsuarios("clave", { id: u.id, clave: fila.clave });
+      setHecho({ quien: u.nombre || u.email, email: u.email, clave: fila.clave, nuevo: false });
+      setFila(null);
+      await cargar();
+    } catch (x) { setError(x.message); }
+    setOcupado(false);
+  };
+
+  const inp = "border border-stone-300 rounded px-2 py-1.5 text-sm";
+
+  return (
+    <div className="bg-white rounded-lg border border-stone-200 shadow-sm">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+        <button onClick={() => setAbierto(!abierto)} className="font-semibold text-stone-700 text-sm flex items-center gap-2">
+          <span className="text-stone-400">{abierto ? "▾" : "▸"}</span> Acceso: crear usuarios y claves
+        </button>
+        <span className="text-xs text-stone-400">Solo Administrador</span>
+        {abierto && (
+          <button onClick={() => { setAlta({ email: "", nombre: "", clave: claveTemporal() }); setHecho(null); }} className="ml-auto px-3 py-1.5 rounded bg-emerald-700 text-white text-sm font-medium">
+            + Nuevo usuario
+          </button>
+        )}
+      </div>
+
+      {abierto && (
+        <div className="px-4 pb-4 space-y-3">
+          {error && <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded px-3 py-2">{error}</div>}
+
+          {hecho && (
+            <div className="text-sm text-emerald-900 bg-emerald-50 border border-emerald-200 rounded px-3 py-2 space-y-1">
+              <div><b>{hecho.nuevo ? "Usuario creado" : "Clave cambiada"}: {hecho.quien}</b></div>
+              <div>Pasale por un medio privado: usuario <b>{hecho.email}</b> · clave temporal <b className="font-mono">{hecho.clave}</b></div>
+              <div className="text-emerald-800">Al entrar, la plataforma le va a pedir que elija su propia clave.{hecho.nuevo && " Ahora completale el rol, la planta y los permisos en la tabla de abajo."}</div>
+              <button onClick={() => setHecho(null)} className="text-xs underline text-emerald-800">Cerrar</button>
+            </div>
+          )}
+
+          {alta && (
+            <form onSubmit={crear} className="flex flex-wrap items-end gap-2 bg-stone-50 border border-stone-200 rounded p-3">
+              <label className="text-xs text-stone-500">Correo<br /><input type="email" required value={alta.email} onChange={(e) => setAlta({ ...alta, email: e.target.value })} className={`${inp} w-64`} /></label>
+              <label className="text-xs text-stone-500">Nombre<br /><input required value={alta.nombre} onChange={(e) => setAlta({ ...alta, nombre: e.target.value })} className={`${inp} w-56 uppercase`} /></label>
+              <label className="text-xs text-stone-500">Clave temporal<br /><input required minLength={8} value={alta.clave} onChange={(e) => setAlta({ ...alta, clave: e.target.value })} className={`${inp} w-36 font-mono`} /></label>
+              <button type="button" onClick={() => setAlta({ ...alta, clave: claveTemporal() })} className="px-2 py-1.5 text-xs border border-stone-300 rounded text-stone-600">Otra</button>
+              <button disabled={ocupado} className="px-3 py-1.5 rounded bg-emerald-700 text-white text-sm font-medium disabled:opacity-60">{ocupado ? "Creando…" : "Crear usuario"}</button>
+              <button type="button" onClick={() => setAlta(null)} className="px-2 py-1.5 text-sm text-stone-500">Cancelar</button>
+              <div className="basis-full text-xs text-stone-500">Se crea como Despacho de planta, sin planta. Después le asignás rol, planta y permisos abajo.</div>
+            </form>
+          )}
+
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nombre o correo…" className={`${inp} w-72`} />
+
+          {lista === null ? (
+            <div className="text-sm text-stone-400">Cargando…</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="text-sm min-w-full">
+                <thead>
+                  <tr className="text-left text-xs text-stone-500 border-b border-stone-200">
+                    <th className="py-1.5 pr-4 font-medium">Nombre</th>
+                    <th className="py-1.5 pr-4 font-medium">Correo</th>
+                    <th className="py-1.5 pr-4 font-medium">Último ingreso</th>
+                    <th className="py-1.5 pr-4 font-medium">Estado</th>
+                    <th className="py-1.5 font-medium"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {vis.map((u) => (
+                    <tr key={u.id} className="border-b border-stone-100 align-middle">
+                      <td className="py-1.5 pr-4 font-medium text-stone-700">{u.nombre || <span className="text-stone-400">(sin nombre)</span>}</td>
+                      <td className="py-1.5 pr-4 text-stone-600">{u.email}</td>
+                      <td className="py-1.5 pr-4 text-stone-500 whitespace-nowrap">{fmtIngreso(u.ultimo)}</td>
+                      <td className="py-1.5 pr-4 whitespace-nowrap">
+                        {!u.activo ? <span className="text-xs text-stone-500 bg-stone-100 rounded px-1.5 py-0.5">Desactivado</span>
+                          : u.debe ? <span className="text-xs text-amber-800 bg-amber-100 rounded px-1.5 py-0.5">Clave temporal: debe cambiarla</span>
+                          : <span className="text-xs text-emerald-800">OK</span>}
+                      </td>
+                      <td className="py-1.5 whitespace-nowrap">
+                        {fila?.id === u.id ? (
+                          <span className="inline-flex items-center gap-1">
+                            <input value={fila.clave} onChange={(e) => setFila({ ...fila, clave: e.target.value })} className={`${inp} w-32 font-mono py-1`} />
+                            <button onClick={() => setFila({ ...fila, clave: claveTemporal() })} className="px-2 py-1 text-xs border border-stone-300 rounded text-stone-600">Otra</button>
+                            <button disabled={ocupado || fila.clave.length < 8} onClick={() => ponerClave(u)} className="px-2 py-1 text-xs rounded bg-emerald-700 text-white disabled:opacity-50">{ocupado ? "…" : "Guardar"}</button>
+                            <button onClick={() => setFila(null)} className="px-1 text-xs text-stone-500">✕</button>
+                          </span>
+                        ) : (
+                          <button onClick={() => { setFila({ id: u.id, clave: claveTemporal() }); setHecho(null); }} className="px-2 py-1 text-xs border border-stone-300 rounded text-stone-700 hover:bg-stone-50">Nueva clave</button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

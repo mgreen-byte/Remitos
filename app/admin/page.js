@@ -8,6 +8,7 @@ import CrudTable from "@/components/CrudTable";
 import ExportarTodo from "@/components/ExportarTodo";
 import AdminTarifas from "@/components/AdminTarifas";
 import AdminLocalidades from "@/components/AdminLocalidades";
+import UsuariosAcceso from "@/components/UsuariosAcceso";
 import { supabase } from "@/lib/supabaseClient";
 import { MODALIDADES, IVA_DEFAULT, EMPRESAS_DEFAULT, EMPRESAS_ETIQUETA } from "@/lib/fieldCoords";
 import { PROVINCIAS, fmtFecha, hoyISO, friendlyError, fmtMonto } from "@/lib/util";
@@ -44,6 +45,7 @@ function AdminInner({ profile }) {
   const [tab, setTab] = useState(esLogistica ? "catalogo" : "plantas");
   const [plantas, setPlantas] = useState([]);
   const [transportes, setTransportes] = useState([]);
+  const [verUsuarios, setVerUsuarios] = useState(0);
 
   useEffect(() => {
     supabase.from("plantas").select("id, nombre").order("nombre").then(({ data }) => setPlantas(data || []));
@@ -95,15 +97,16 @@ function AdminInner({ profile }) {
           />
         )}
 
+        {tab === "usuarios" && <UsuariosAcceso onCreado={() => setVerUsuarios((n) => n + 1)} />}
         {tab === "usuarios" && (
           <CrudTable
-            key="usuarios"
+            key={`usuarios-${verUsuarios}`}
             table="profiles"
             orderBy="nombre"
             canAdd={false}
             help={
               <>
-                Para crear un usuario nuevo: Supabase → Authentication → Users → Add user (con “Auto Confirm User”). Después aparece acá y le asignás planta y permisos.
+                Para crear un usuario nuevo o ponerle una clave nueva, usá “Acceso” (arriba). Después aparece acá y le asignás rol, planta y permisos.
                 Despacho de planta: emite remitos y trabaja en su planta. Solo vista: ve todas las plantas y descarga a Excel, pero no reimprime ni modifica nada (no necesita planta). Solicitante: usuario de otra área que pide unidades (movimientos internos); elegí su Área. Ve “Nuevo pedido” y los pedidos de su área. Transportista (portal): usuario de una empresa de transporte; solo ve “Mis pedidos” (tildá el transporte o los transportes que maneja). Administrador: todo. “Otras plantas habilitadas”: si un usuario de despacho trabaja en más de una planta (por ejemplo, el mismo depósito con soja de MS Technologies y maíz de Stine), tildalas acá y va a poder cambiar de planta desde el menú.
               </>
             }

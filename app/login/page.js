@@ -26,6 +26,10 @@ export default function LoginPage() {
       );
       return;
     }
+    if (data.user?.app_metadata?.debe_cambiar_clave) {
+      router.replace("/cambiar-clave");
+      return;
+    }
     // Admin y consulta arrancan en el tablero de inicio; el operador, en Nuevo remito.
     const { data: perfil } = await supabase.from("profiles").select("rol").eq("id", data.user.id).maybeSingle();
     router.replace(perfil?.rol === "transportista" ? "/mis-pedidos" : perfil?.rol === "solicitante" ? "/solicitudes" : perfil?.rol === "admin" || perfil?.rol === "consulta" || perfil?.rol === "logistica" ? "/inicio" : "/generar");
@@ -68,7 +72,7 @@ export default function LoginPage() {
           {loading ? "Ingresando…" : "Ingresar"}
         </button>
         <div className="text-xs text-stone-400 text-center pt-2">
-          ¿No tenés usuario? Pedíselo al administrador.
+          ¿No tenés usuario o te olvidaste la contraseña? Pedíselo al administrador.
         </div>
       </form>
     </div>

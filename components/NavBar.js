@@ -310,9 +310,12 @@ export default function NavBar({ profile, children }) {
         <div className={`hidden ${plegado ? "" : "md:block"} px-5 py-4 border-t border-ink-700 text-[13px]`}>
           <div className="font-medium text-white truncate">{profile?.nombre}</div>
           <div className="text-stone-400 text-[12px] mb-2">{profile?.rol === "consulta" ? "Solo vista" : profile?.rol === "logistica" ? "Logística" : profile?.planta ? profile.planta.nombre : profile?.rol === "admin" ? "Administrador" : "Sin planta"}</div>
-          <button onClick={logout} className="text-emerald-300 hover:text-white text-[12.5px]">
-            Cerrar sesión
-          </button>
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
+            <button onClick={logout} className="text-emerald-300 hover:text-white text-[12.5px]">
+              Cerrar sesión
+            </button>
+            <Link href="/cambiar-clave" className="text-stone-400 hover:text-white text-[12.5px]">Cambiar contraseña</Link>
+          </div>
         </div>
         {menu && (
           <div className="md:hidden fixed inset-0 z-50 flex justify-end">
@@ -342,6 +345,7 @@ export default function NavBar({ profile, children }) {
                   </div>
                 ))}
               </nav>
+              <Link href="/cambiar-clave" className="mx-4 mt-4 px-4 py-3 rounded-md border border-ink-700 text-stone-300 text-[15px]">Cambiar contraseña</Link>
               <button onClick={logout} className="m-4 text-left px-4 py-3 rounded-md border border-ink-700 text-emerald-300 text-[15px]">Cerrar sesión</button>
             </div>
           </div>
