@@ -6,10 +6,10 @@ import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
 import { supabase } from "@/lib/supabaseClient";
 import { fmtNum, norm, friendlyError } from "@/lib/util";
-import { leerSatus, esStine, loteDe, claveLote, plantaDe } from "@/lib/satusExcel";
+import { leerSatus, esStine, plantaDe } from "@/lib/satusExcel";
 
 // Stock intermedio de maíz (desgranado y calibrado, sin curar ni embolsar), bolsón por bolsón (migration_122).
-// Se actualiza subiendo el Excel de existencias de Satus. También compara los pallets de Satus con el stock de la plataforma.
+// Se actualiza subiendo el Excel de existencias de Satus.
 export default function IntermedioPage() {
   return <AuthGuard roles={["admin", "logistica", "consulta"]}>{(profile) => <Intermedio profile={profile} />}</AuthGuard>;
 }
@@ -170,15 +170,13 @@ function Intermedio({ profile }) {
   );
 }
 
-// Subir el Excel: bolsones de Stine por planta (vista previa → aplicar) y comparación de pallets con el stock de la plataforma
+// Subir el Excel: bolsones de Stine por planta (vista previa → aplicar)
 function Importar({ archivo, plantas, onCerrar, onListo, setMsg }) {
   const bolsones = archivo.filas.filter((x) => x.bulto === "BOLSON" && esStine(x));
-  const pallets = archivo.filas.filter((x) => x.bulto === "PALLET" && esStine(x));
-  const nombresExcel = [...new Set(archivo.filas.filter(esStine).map((x) => x.planta))].sort();
+  const nombresExcel = [...new Set(bolsones.map((x) => x.planta))].sort();
   const [mapa, setMapa] = useState(() => Object.fromEntries(nombresExcel.map((n) => [n, plantaDe(n, plantas)?.id || ""])));
   const [prev, setPrev] = useState({}); // planta Excel → resultado de la vista previa
   const [ocupado, setOcupado] = useState("");
-  const [tab, setTab] = useState("bolsones");
 
   const filasDe = (n) => bolsones.filter((x) => x.planta === n).map((x) => ({ id_sip: x.id_sip, letra: x.letra, numero: x.numero, kg: String(x.kg), calibre: x.calibre, batch: x.batch, hibrido: x.hibrido, formato: x.formato, cup: x.cup, campania: x.campania, campo: x.campo, lote_campo: x.lote_campo }));
   const correr = async (n, aplicar) => {
@@ -198,14 +196,9 @@ function Importar({ archivo, plantas, onCerrar, onListo, setMsg }) {
         <div className="font-semibold text-stone-800">Excel de Satus · {archivo.nombre}</div>
         <button onClick={onCerrar} className="ml-auto text-stone-500">✕</button>
       </div>
-      <div className="text-[12.5px] text-stone-600">Del archivo se toman solo los de Stine (PARTIDA = STINE). <b>{fmtNum(bolsones.length)}</b> bolsones ({kgTxt(bolsones.reduce((a, x) => a + x.kg, 0))}) y <b>{fmtNum(pallets.length)}</b> pallets ({fmtNum(pallets.reduce((a, x) => a + x.cantidad, 0))} bolsas).</div>
-      <div className="flex gap-1">
-        {[["bolsones", "Bolsones (stock intermedio)"], ["pallets", "Pallets vs. stock de la plataforma"]].map(([k, t]) => (
-          <button key={k} onClick={() => setTab(k)} className={`px-3 py-1.5 rounded-md text-[13px] border ${tab === k ? "bg-stone-800 text-white border-stone-800" : "bg-white border-stone-300 text-stone-700"}`}>{t}</button>
-        ))}
-      </div>
+      <div className="text-[12.5px] text-stone-600">Del archivo se toman solo los bolsones de Stine (BULTO = BOLSON y PARTIDA = STINE): <b>{fmtNum(bolsones.length)}</b> bolsones ({kgTxt(bolsones.reduce((a, x) => a + x.kg, 0))}).</div>
 
-      {tab === "bolsones" && nombresExcel.filter((n) => bolsones.some((x) => x.planta === n)).map((n) => {
+      {nombresExcel.map((n) => {
         const p = prev[n], cant = bolsones.filter((x) => x.planta === n);
         return (
           <div key={n} className="rounded-md border border-stone-200 p-3 space-y-2">
@@ -233,81 +226,8 @@ function Importar({ archivo, plantas, onCerrar, onListo, setMsg }) {
           </div>
         );
       })}
-      {tab === "bolsones" && !bolsones.length && <div className="text-[13px] text-stone-500">El archivo no tiene bolsones de Stine.</div>}
+      {!bolsones.length && <div className="text-[13px] text-stone-500">El archivo no tiene bolsones de Stine.</div>}
 
-      {tab === "pallets" && <Pallets pallets={pallets} nombresExcel={nombresExcel.filter((n) => pallets.some((x) => x.planta === n))} mapa={mapa} setMapa={setMapa} plantas={plantas} />}
-    </div>
-  );
-}
-
-// Pallets de Stine en Satus (bolsas por lote) contra el stock de la plataforma en esa planta
-function Pallets({ pallets, nombresExcel, mapa, setMapa, plantas }) {
-  const [stock, setStock] = useState(null); // planta → [{lote, producto, stock}]
-  const [soloDif, setSoloDif] = useState(true);
-  const ids = nombresExcel.map((n) => mapa[n]).filter(Boolean);
-  useEffect(() => {
-    if (!ids.length) return;
-    (async () => {
-      const out = {};
-      for (const id of ids) {
-        const { data } = await supabase.from("lotes").select("lote, stock, producto:productos(nombre, presentacion, categoria)").eq("planta_id", id).gt("stock", 0);
-        out[id] = (data || []).filter((l) => l.producto?.categoria === "maiz");
-      }
-      setStock(out);
-    })();
-  }, [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  return (
-    <div className="space-y-3">
-      <div className="text-[12.5px] text-stone-500">Compara por lote (CALIBRE - BATCH) la cantidad de bolsas en pallets que informa Satus con el stock de maíz de la plataforma en esa planta.</div>
-      <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={soloDif} onChange={(e) => setSoloDif(e.target.checked)} />Mostrar solo los lotes con diferencia</label>
-      {nombresExcel.map((n) => {
-        const pid = mapa[n];
-        const sat = new Map();
-        pallets.filter((x) => x.planta === n).forEach((x) => {
-          const k = claveLote(loteDe(x));
-          const e = sat.get(k) || { lote: loteDe(x), hibrido: x.hibrido, formato: x.formato, bolsas: 0, pallets: 0 };
-          e.bolsas += x.cantidad; e.pallets += 1; sat.set(k, e);
-        });
-        const pla = new Map();
-        (stock?.[pid] || []).forEach((l) => {
-          const k = claveLote(l.lote);
-          const e = pla.get(k) || { lote: l.lote, productos: new Set(), bolsas: 0 };
-          e.bolsas += Number(l.stock); e.productos.add(l.producto?.nombre); pla.set(k, e);
-        });
-        const claves = [...new Set([...sat.keys(), ...pla.keys()])].sort();
-        const filas = claves.map((k) => ({ k, s: sat.get(k), p: pla.get(k), dif: (pla.get(k)?.bolsas || 0) - (sat.get(k)?.bolsas || 0) }));
-        const conDif = filas.filter((x) => Math.abs(x.dif) > 0.001);
-        const totS = filas.reduce((a, x) => a + (x.s?.bolsas || 0), 0), totP = filas.reduce((a, x) => a + (x.p?.bolsas || 0), 0);
-        return (
-          <div key={n} className="rounded-md border border-stone-200 p-3 space-y-2">
-            <div className="flex flex-wrap items-center gap-2 text-[13px]">
-              <b>{n}</b><span className="text-stone-400">→</span>
-              <select value={pid || ""} onChange={(e) => setMapa({ ...mapa, [n]: e.target.value })} className={inp}><option value="">Elegí la planta…</option>{plantas.map((pl) => <option key={pl.id} value={pl.id}>{pl.nombre}</option>)}</select>
-              {pid && stock && <span className={conDif.length ? "text-orange-700 font-medium" : "text-emerald-700 font-medium"}>{conDif.length ? `${conDif.length} lote(s) con diferencia` : "✓ Coincide todo"}</span>}
-              {pid && stock && <span className="text-stone-500">· Satus {fmtNum(totS)} bolsas · Plataforma {fmtNum(totP)} bolsas</span>}
-            </div>
-            {pid && stock && (soloDif ? conDif : filas).length > 0 && (
-              <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
-                <table className="text-[12.5px] whitespace-nowrap">
-                  <thead className="sticky top-0 bg-white"><tr className="text-left text-stone-500"><th className="pr-5 font-medium">Lote</th><th className="pr-5 font-medium">Híbrido (Satus)</th><th className="pr-5 font-medium">Formato</th><th className="pr-5 font-medium">Producto (plataforma)</th><th className="pr-5 font-medium text-right">Satus</th><th className="pr-5 font-medium text-right">Plataforma</th><th className="font-medium text-right">Diferencia</th></tr></thead>
-                  <tbody>{(soloDif ? conDif : filas).map((x) => (
-                    <tr key={x.k} className="border-t border-stone-100">
-                      <td className="pr-5 font-mono">{x.s?.lote || x.p?.lote}</td><td className="pr-5">{x.s?.hibrido || "—"}</td><td className="pr-5">{x.s?.formato || "—"}</td>
-                      <td className="pr-5">{x.p ? [...x.p.productos].join(", ") : <span className="text-red-700">no está</span>}</td>
-                      <td className="pr-5 text-right tabular-nums">{x.s ? fmtNum(x.s.bolsas) : <span className="text-red-700">no está</span>}</td>
-                      <td className="pr-5 text-right tabular-nums">{x.p ? fmtNum(x.p.bolsas) : "—"}</td>
-                      <td className={`text-right tabular-nums font-medium ${Math.abs(x.dif) > 0.001 ? "text-orange-700" : "text-emerald-700"}`}>{x.dif > 0 ? "+" : ""}{fmtNum(x.dif)}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            )}
-            {pid && !stock && <div className="text-[12.5px] text-stone-400">Leyendo el stock de la plataforma…</div>}
-          </div>
-        );
-      })}
-      <div className="text-[12px] text-stone-500">Diferencia = plataforma − Satus. Positiva: la plataforma tiene más bolsas que las que informa Satus.</div>
     </div>
   );
 }
