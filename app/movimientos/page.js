@@ -87,11 +87,13 @@ const kgEnviados = (x) => {
 const kgDescargados = (x) => num(x.kg_descargados ?? x.carga?.kg_descargados);
 const totalBolsas = (x) => Number(x.bolsas?.venta || 0) + Number(x.bolsas?.consig || 0) + Number(x.bolsas?.traslado || 0);
 
-const APROBACIONES = ["Factura pendiente", "Ok", "Controlado", "Rechazada", "N/A"];
 const pesos = (v) => (v == null || v === "" ? "" : `$ ${Number(v).toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`);
+const APROBACIONES = ["Factura pendiente", "Ok", "Controlado", "Rechazada", "N/A"];
 // Estimado (total con IVA) que se compara con lo facturado: el que quedó fijo al aprobar o el calculado ahora
 const estimadoDe = (x) => (x.tarifa?.fact?.estimado_fijo ?? x.tarifa?.total ?? null);
-const difDe = (x) => (x.tarifa?.fact?.facturado != null && estimadoDe(x) != null ? Number(x.tarifa.fact.facturado) - Number(estimadoDe(x)) : null);
+// Facturado: el escrito a mano o, si no hay, el calculado con los km facturados (migration_117)
+const facturadoDe = (x) => { const f = x.tarifa?.fact; const v = f?.facturado ?? f?.facturado_ef ?? null; return v != null ? Number(v) : null; };
+const difDe = (x) => (facturadoDe(x) != null && estimadoDe(x) != null ? facturadoDe(x) - Number(estimadoDe(x)) : null);
 // Estado de facturación para filtros y chips
 function factEstado(x) {
   const t = x.tarifa;
@@ -117,7 +119,7 @@ function filaPlanilla(x, plata = false) {
     "Importe calculado": t.tipo === "tarifario" ? Number(t.valor) : 0, "Importe Kms.": t.modo === "km" ? Number(t.valor) : t.modo === "fijo" ? Number(t.valor) : 0, "Importe fijo": t.extra ? Number(t.extra) : "",
     "Desc tarifa %": t.descuento ? Number(t.descuento) / 100 : "", NC: "", Subtotal: t.subtotal != null ? Number(t.subtotal) : "", "Total (IVA incluido)": t.total != null ? Number(t.total) : "",
     "$ / Kms": t.por_km != null ? Number(t.por_km) : "", "$ / TN Final": t.por_tn != null ? Number(t.por_tn) : "",
-    "Facturado": t.fact?.facturado != null ? Number(t.fact.facturado) : "", "Diferencia": difDe(x) != null ? difDe(x) : "",
+    "Km facturados": t.fact?.km_fact != null ? Number(t.fact.km_fact) : "", "Facturado": facturadoDe(x) ?? "", "Diferencia": difDe(x) != null ? difDe(x) : "",
   } : {};
   return {
     Orden: x.numero, Estado: estadoPlanilla(x.est), "N°": Number(x.n_viaje ?? 1), "Fecha de pedido": x.fecha ? fmtFecha(x.fecha) : "", "Hora / Turno": x.hora || "",
@@ -144,7 +146,9 @@ const COLS_PLANILLA = [
   ["KG Enviados", 86, 1], ["KG Descargados", 96, 1], ["Dif. Env/Desc", 80, 1], ["Solicita", 100], ["Transporte", 220], ["Chofer", 200], ["Chasis", 80], ["Acoplado", 80], ["Equipo", 130],
   ["Categoria ", 120], ["Cuenta ", 220], ["Departamento", 170], ["Clase", 130], ["Subsidiaria", 160], ["Tipo de movimiento", 210], ["Observaciones", 200],
 ];
-const COLS_PLATA = [["Tarifa", 210], ["Kms2", 56, 1], ["Aforo (Tn.)", 70, 1], ["Importe calculado", 100, 1], ["Importe Kms.", 90, 1], ["Importe fijo", 86, 1], ["Desc tarifa %", 76, 1], ["Subtotal", 110, 1], ["Total (IVA incluido)", 120, 1], ["N° FC", 100], ["N° NC", 90], ["Aprobacion", 120], ["Facturado", 110, 1], ["Diferencia", 100, 1]];
+const COLS_PLATA = [["Tarifa", 210], ["Kms2", 56, 1], ["Aforo (Tn.)", 70, 1], ["Importe calculado", 100, 1], ["Importe Kms.", 90, 1], ["Importe fijo", 86, 1], ["Desc tarifa %", 76, 1], ["Subtotal", 110, 1], ["Total (IVA incluido)", 120, 1], ["Km facturados", 84, 1], ["Facturado", 120, 1], ["Diferencia", 100, 1], ["N° FC", 110], ["N° NC", 100], ["Aprobacion", 130]];
+// Columnas que se cargan en la línea (Admin y Logística), como en Excel: Enter baja al viaje siguiente
+const EDIT_LINEA = { "Km facturados": "km_fact", Facturado: "facturado", "N° FC": "n_fc", "N° NC": "n_nc", Aprobacion: "aprobacion" };
 
 function Movimientos({ profile }) {
   const [f, setF] = useState({ desde: "", hasta: "", tipo: "", estado: "", texto: "", subsidiaria: "", tm: "", transp: "", fact: "" });
@@ -188,6 +192,12 @@ function Movimientos({ profile }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f.desde, f.hasta]);
   useEffect(() => { cargar(); }, [cargar]);
+  // Después de cargar algo en la línea: se trae de nuevo solo ese viaje (para el facturado calculado)
+  const actualizarFila = async (x) => {
+    const { data } = await supabase.rpc("movimientos", { p_desde: x.fecha || f.desde || null, p_hasta: x.fecha || f.hasta || null });
+    const nuevo = (data || []).find((y) => y.k === x.k && y.id === x.id);
+    if (nuevo) setRows((rs) => rs.map((y) => (y.k === x.k && y.id === x.id ? nuevo : y)));
+  };
 
   const conEstado = useMemo(() => rows.map((x) => ({ ...x, est: estadoMov(x), cam: camion(x) })), [rows]);
   const subsidiarias = [...new Set(rows.map((x) => x.subsidiaria).filter(Boolean))].sort();
@@ -356,7 +366,7 @@ function Movimientos({ profile }) {
         {cargando && <div className="text-sm text-stone-500">Cargando…</div>}
 
         {vista === "planilla" ? (
-          <Planilla filas={ordenados} onAbrir={setAbierto} esAdmin={plata} plata={plata} sel={sel} alternar={alternar} />
+          <Planilla filas={ordenados} onAbrir={setAbierto} esAdmin={plata} plata={plata} sel={sel} alternar={alternar} onFila={actualizarFila} />
         ) : (
           <>
             {visibles.length > 0 && <BarraGrupos por={agruparPor} setPor={setAgruparPor} grupos={grupos} pl={pl} />}
@@ -432,7 +442,7 @@ function FilaLista({ x, hoyS, esAdmin, sel, alternar, onAbrir, faltan, conf, act
 }
 
 // Vista Planilla: columnas como el Excel, encabezado y primera columna fijos
-function Planilla({ filas, onAbrir, esAdmin, plata, sel, alternar }) {
+function Planilla({ filas, onAbrir, esAdmin, plata, sel, alternar, onFila }) {
   const [max, setMax] = useState(300);
   const COLS = plata ? [...COLS_PLANILLA, ...COLS_PLATA] : COLS_PLANILLA;
   if (!filas.length) return <div className="rounded-lg border border-stone-200 bg-white p-4 text-[13px] text-stone-500">No hay movimientos con esos filtros.</div>;
@@ -460,6 +470,7 @@ function Planilla({ filas, onAbrir, esAdmin, plata, sel, alternar }) {
                     const txt = c === "Desc tarifa %" && typeof v === "number" ? `${fmtNum(v * 100)} %` : typeof v === "number" ? fmtNum(Math.round(v * 100) / 100) : v;
                     const vacio = v === "" || v == null;
                     const falta = vacio && ["Tipo de movimiento", "Cuenta ", "Subsidiaria", "Categoria "].includes(c) && x.k !== "r";
+                    if (plata && EDIT_LINEA[c]) return <CeldaFact key={c} x={x} col={c} campo={EDIT_LINEA[c]} w={w} der={der} onFila={onFila} />;
                     return <td key={c} title={typeof v === "string" && v.length > 24 ? v : undefined} className={`border-b border-stone-100 px-2 py-1 whitespace-nowrap overflow-hidden text-ellipsis ${der ? "text-right tabular-nums" : ""} ${falta ? "!bg-amber-50" : ""}`} style={{ maxWidth: w + 40 }}>{c === "Estado" ? <span className={`rounded px-1 ${ESTADO[x.est][1]}`}>{txt}</span> : falta ? <span className="text-amber-700">—</span> : txt}</td>;
                   })}
                 </tr>
@@ -470,6 +481,51 @@ function Planilla({ filas, onAbrir, esAdmin, plata, sel, alternar }) {
       </div>
       {filas.length > max && <div className="p-2 text-center border-t border-stone-200"><button onClick={() => setMax(max + 500)} className="text-[13px] text-sky-700 underline">Mostrar más ({filas.length - max} más)</button></div>}
     </div>
+  );
+}
+
+// Celda que se carga en la línea (facturación). Guarda al salir o con Enter (y baja al viaje siguiente). Esc deshace.
+function CeldaFact({ x, col, campo, w, der, onFila }) {
+  const f = x.tarifa?.fact || {};
+  const inicial = campo === "km_fact" ? (f.km_fact != null ? String(f.km_fact).replace(".", ",") : "")
+    : campo === "facturado" ? (f.facturado != null ? String(Math.round(Number(f.facturado) * 100) / 100).replace(".", ",") : "")
+    : campo === "aprobacion" ? f.aprobacion || "" : f[campo] || "";
+  const [v, setV] = useState(inicial);
+  const [st, setSt] = useState(""); // guardando | ok | error
+  const [err, setErr] = useState("");
+  useEffect(() => { setV(inicial); }, [inicial]);
+  const guardar = async (valor = v) => {
+    if (valor === inicial) return;
+    const num = (t) => String(t).replace(/\./g, "").replace(",", ".");
+    const dato = campo === "km_fact" || campo === "facturado" ? (valor === "" ? "" : num(valor)) : valor;
+    setSt("guardando"); setErr("");
+    const { error } = await supabase.rpc("facturar_movimientos", { p_items: [{ k: x.k, id: x.id, estimado: x.tarifa?.total ?? null }], p_datos: { [campo]: dato } });
+    if (error) { setSt("error"); setErr(/km_fact|Dato desconocido/.test(error.message || "") ? "Falta correr migration_117.sql" : error.message); return; }
+    setSt("ok");
+    onFila?.(x);
+    setTimeout(() => setSt(""), 1500);
+  };
+  const bajar = (e) => {
+    const td = e.currentTarget.closest("td"); const tr = td?.parentElement; const i = [...tr.children].indexOf(td);
+    const sig = tr?.nextElementSibling?.children?.[i]?.querySelector("input,select");
+    if (sig) { sig.focus(); sig.select?.(); }
+  };
+  const calc = campo === "facturado" && f.facturado == null && f.calc != null;
+  const cls = `w-full bg-transparent px-1 py-0.5 rounded border ${st === "error" ? "border-red-400" : st === "ok" ? "border-emerald-400" : "border-transparent hover:border-stone-300 focus:border-sky-500"} focus:bg-white outline-none text-[12px] ${der ? "text-right tabular-nums" : ""}`;
+  return (
+    <td className="border-b border-stone-100 px-1 py-0.5 !bg-sky-50/40" style={{ minWidth: w }} onClick={(e) => e.stopPropagation()} title={err || (calc ? "Calculado con los km facturados y el acuerdo del transporte. Escribí otro importe si se facturó distinto." : campo === "facturado" && f.facturado != null && f.calc != null ? `A mano. Calculado: $ ${fmtNum(Math.round(f.calc))}` : undefined)}>
+      {campo === "aprobacion" ? (
+        <select value={v} onChange={(e) => { setV(e.target.value); guardar(e.target.value); }} className={cls}>
+          <option value="">—</option>
+          {APROBACIONES.map((a) => <option key={a} value={a}>{a}</option>)}
+        </select>
+      ) : (
+        <input value={v} placeholder={calc ? fmtNum(Math.round(f.calc * 100) / 100) : campo === "km_fact" && x.tarifa?.km ? String(x.tarifa.km) : ""}
+          onChange={(e) => setV(campo === "km_fact" || campo === "facturado" ? e.target.value.replace(/[^\d.,]/g, "") : e.target.value)}
+          onBlur={() => guardar()} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); guardar(); bajar(e); } if (e.key === "Escape") { setV(inicial); e.currentTarget.blur(); } }}
+          className={`${cls} ${calc ? "placeholder:text-sky-800 placeholder:italic" : "placeholder:text-stone-300"}`} />
+      )}
+    </td>
   );
 }
 
@@ -735,6 +791,7 @@ function TarifaDetalle({ x, esAdmin, onEditar }) {
       {t.falta && t.tipo && fila("Falta", <span className="text-red-700">{t.falta}</span>)}
       {fila("Estimado", t.subtotal != null ? <b>{pesos(t.subtotal)} + IVA = {pesos(t.total)}</b> : "—")}
       {t.fact?.estimado_fijo != null && Math.abs(Number(t.fact.estimado_fijo) - Number(t.total || 0)) >= 1 && fila("Estimado al aprobar", pesos(t.fact.estimado_fijo))}
+      {t.fact?.km_fact != null && fila(`Calculado con ${fmtNum(Number(t.fact.km_fact))} km facturados`, t.fact.calc != null ? pesos(t.fact.calc) : t.fact.falta_calc || "—")}
       {esAdmin && <button onClick={onEditar} className="text-[12.5px] text-sky-700 underline">Cambiar tarifa, km, aforo o descuento</button>}
     </div>
   );
