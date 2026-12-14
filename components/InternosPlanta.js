@@ -89,7 +89,7 @@ export default function InternosPlanta({ profile, datos, resaltar, desde = "", h
                     {(x.transporte || x.chasis) && <div><span className="text-stone-500">Transporte:</span> {x.transporte || "—"}{x.chofer?.nombre ? ` · ${x.chofer.nombre}` : ""}{x.chofer?.dni ? ` (${fmtDocChofer(x.chofer.dni)})` : ""}{x.chasis ? ` · ${x.chasis}` : ""}{x.acoplado ? ` / ${x.acoplado}` : ""}</div>}
                     {x.solicitante_nombre && <div className="text-stone-500">Pidió {x.solicitante_nombre}</div>}
                     {x.comentarios && <div className="text-[12.5px] bg-sky-50 border border-sky-200 rounded px-2 py-1">{x.comentarios}</div>}
-                    <RecorridoInterno pi={x} />
+                    <RecorridoInterno pi={x} extra />
                   </div>
                 )}
               </div>

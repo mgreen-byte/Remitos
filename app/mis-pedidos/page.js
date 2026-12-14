@@ -454,7 +454,7 @@ function MisPedidos({ profile }) {
                   </div>
                 )}
                 {cerrado && <button onClick={() => setVer(ver === p.id ? null : p.id)} className={e === "en_viaje" ? "px-3 py-2 rounded-md border border-indigo-600 text-indigo-800 text-[14px] font-medium" : "px-1 text-[13px] text-sky-700 underline"}>{ver === p.id ? "Ocultar recorrido" : e === "en_viaje" ? "Recorrido · marcar paradas" : "Ver recorrido"}</button>}
-                {ver === p.id && (() => { const sg = p.estado === "aceptado" && tieneUnidad(p, o) ? segDe(x, !p.entrega_at) : null; return pi ? <RecorridoInterno pi={{ ...pi, transporte: x.transporte }} onCerrar={() => setVer(null)} seguimiento={sg} /> : <PedidoUnidad orden={o} lineas={x.lineas} plantas={plantasD} soloLectura onCerrar={() => setVer(null)} seguimiento={sg} />; })()}
+                {ver === p.id && (() => { const sg = p.estado === "aceptado" && tieneUnidad(p, o) ? segDe(x, !p.entrega_at) : null; return pi ? <RecorridoInterno pi={{ ...pi, transporte: x.transporte }} onCerrar={() => setVer(null)} seguimiento={sg} extra /> : <PedidoUnidad orden={o} lineas={x.lineas} plantas={plantasD} soloLectura onCerrar={() => setVer(null)} seguimiento={sg} />; })()}
                 </div>
                 )}
               </div>

@@ -1,5 +1,6 @@
 "use client";
 // Recorrido de un pedido interno: carga → paradas → descarga, con km por tramo, link (corto) de Maps, PDF y texto.
+import PedidoExtra from "@/components/PedidoExtra";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { coordsDe, kmTramos, linkRecorrido, urlMaps } from "@/lib/rutas";
@@ -7,7 +8,7 @@ import MarcaParada from "@/components/MarcaParada";
 import { urlBase, fmtFecha, fmtNum } from "@/lib/util";
 import { puntosDe, nombrePunto, lugarTexto, cargaTexto, horaTexto, textoInterno, descargarInternoPdf, tipoLugarLabel, detalleParada } from "@/lib/pedidosInternos";
 
-export default function RecorridoInterno({ pi, onCerrar, seguimiento = null, guardarKm = false, publico = false }) {
+export default function RecorridoInterno({ pi, onCerrar, seguimiento = null, guardarKm = false, publico = false, extra = false }) {
   const pts = puntosDe(pi);
   const firma = pts.map((p) => p.gps || "").join("|");
   const [km, setKm] = useState({ tramo: [], total: null, estimado: false, faltan: 0, cargando: true });
@@ -92,6 +93,7 @@ export default function RecorridoInterno({ pi, onCerrar, seguimiento = null, gua
         {km.osrm && <div className="text-[12px] text-amber-700">Calculado con el servicio de respaldo: puede incluir caminos de tierra.</div>}
         {pi.comentarios && <div className="text-[12.5px] bg-sky-50 border border-sky-200 rounded px-2 py-1">{pi.comentarios}</div>}
       </div>
+      {extra && !publico && pi.id && <PedidoExtra piId={pi.id} />}
       <div className="space-y-2">
         {pts.map((p, i) => {
           const az = p.paso === "CARGA", ve = p.paso === "DESCARGA";

@@ -1,4 +1,6 @@
 "use client";
+import PedidoExtra from "@/components/PedidoExtra";
+import { borradorVacio, borradorConDatos, guardarBorrador } from "@/lib/piExtra";
 import OpcionesTipoUnidad from "@/components/OpcionesTipoUnidad";
 // Nuevo pedido interno (o editar uno: ?id=). Solicitante (su área), Administración y Logística (eligen el área).
 import { useEffect, useMemo, useState } from "react";
@@ -41,6 +43,7 @@ function Formulario({ profile }) {
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [numero, setNumero] = useState("");
+  const [extra, setExtra] = useState(borradorVacio);
 
   const cargarLugares = () => supabase.from("lugares").select("*").eq("activo", true).order("nombre").then(({ data }) => setLugares(data || []));
   useEffect(() => {
@@ -133,6 +136,21 @@ function Formulario({ profile }) {
     if (e) await cargarLugares();
     if (e) return setError(friendlyError(e));
     const nums = editId ? numero : (data || []).join(", ");
+    // Detalle, instrucciones y adjuntos del pedido nuevo: se guardan en cada pedido creado
+    if (!editId && borradorConDatos(extra)) {
+      setGuardando(true);
+      try {
+        const { data: lst } = await supabase.rpc("pedidos_internos_lista", { p_desde: f.fecha_carga || "2000-01-01" });
+        const nuevos = new Set((data || []).map(String));
+        const ids = (lst || []).filter((y) => nuevos.has(String(y.numero)) || nuevos.has(String(y.id))).map((y) => y.id);
+        if (!ids.length) throw new Error("no encontré el pedido creado");
+        await guardarBorrador(ids, extra);
+      } catch (x) {
+        setGuardando(false);
+        return setError(`El pedido ${nums} quedó creado, pero no se pudo guardar el detalle o los adjuntos (${x.message}). Abrilo desde la lista y cargalos ahí.`);
+      }
+      setGuardando(false);
+    }
     router.push(esLog ? `/pedidos?tipo=interno&ok=${encodeURIComponent(nums)}` : `/solicitudes?ok=${encodeURIComponent(nums)}`);
   };
 
@@ -309,6 +327,8 @@ function Formulario({ profile }) {
           </div>
           {Number(f.camiones) > 1 && <div className="text-[12.5px] text-sky-800 bg-sky-50 border border-sky-200 rounded px-2 py-1">Se van a crear {f.camiones} pedidos iguales (uno por camión).</div>}
         </section>
+
+        {editId ? <PedidoExtra piId={editId} /> : <PedidoExtra borrador={extra} onBorrador={setExtra} />}
 
         <section className="panel p-4 space-y-3">
           <div className="text-[13px] font-semibold text-stone-800">Datos contables</div>

@@ -123,7 +123,7 @@ function Solicitudes({ profile }) {
                     </div>
                   </div>
                 )}
-                {ver === x.id && <RecorridoInterno pi={x} onCerrar={() => setVer(null)} />}
+                {ver === x.id && <RecorridoInterno pi={x} onCerrar={() => setVer(null)} extra />}
               </div>
             );
           })}

@@ -8,6 +8,7 @@ import { registrarSW, esErrorRed, guardarDatos, leerDatos, encolar, pendientes, 
 import { confirmar } from "@/lib/confirmar";
 import { fmtFecha } from "@/lib/util";
 import PedidoUnidad from "@/components/PedidoUnidad";
+import { ExtraChofer } from "@/components/PedidoExtra";
 import RecorridoInterno from "@/components/RecorridoInterno";
 import RecorridoViaje from "@/components/RecorridoViaje";
 import { observarTablas } from "@/lib/tablaMovil";
@@ -264,6 +265,7 @@ export default function ViajeChofer({ params }) {
       {aviso && <div className={`text-[13.5px] font-medium ${aviso.e ? "text-red-700" : "text-emerald-700"}`}>{aviso.t}</div>}
     </section>
 
+    <ExtraChofer token={token} />
     <section className="rounded-lg bg-white border border-stone-200 p-3">
       <div className="text-[14px] font-medium text-stone-800 mb-2 px-1">Recorrido, ubicaciones y mercadería</div>
       {pi ? <RecorridoInterno pi={{ ...pi, transporte: d.transporte }} seguimiento={seg} /> : <PedidoUnidad orden={o} lineas={d.lineas} plantas={d.plantas || []} soloLectura seguimiento={seg} />}

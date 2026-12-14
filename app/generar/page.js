@@ -9,6 +9,7 @@ import { gpsDeRemito, normalizarGps } from "@/lib/qr";
 import { comprimirRangos, traerPallets, agruparPallets } from "@/lib/pallets";
 import { useState, useEffect, useMemo, useRef } from "react";
 import * as XLSX from "xlsx";
+import PedidoExtra from "@/components/PedidoExtra";
 import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
 import RemitoConCopias, { SelectorCopias, useCopias } from "@/components/CopiasImpresion";
@@ -1199,6 +1200,7 @@ function GenerarInner({ profile }) {
                   ))}
                 </select>
                 <div className="text-[12px] text-stone-400 mt-1">Completa el destino, el transporte y un renglón con la carga del pedido (todo se puede cambiar). Al registrar, el remito queda vinculado al pedido.</div>
+                {piSel && <div className="mt-2 no-print"><PedidoExtra key={piSel} piId={piSel} /></div>}
               </div>
             )}
 
