@@ -30,7 +30,7 @@ export default function AdminTarifas() {
         Retira el cliente, desestimados y cancelados van sin costo. En cada movimiento el Admin puede cambiarlo.
       </div>
       {sub === "acuerdos" && (
-        <CrudTable key="acuerdos" table="transporte_acuerdos" orderBy="transportista_id" canDelete
+        <CrudTable key="acuerdos" table="transporte_acuerdos" orderBy="transportista_id" canDelete buscador="Buscar por transporte, tarifario, notas…"
           help="Un renglón por transporte: qué tarifario por km usa (si tiene), el descuento pactado sobre ese tarifario (10 = 10 %; negativo = recargo) y el aforo (toneladas mínimas que se cobran)."
           columns={[
             { key: "transportista_id", label: "Transporte", type: "select", options: optT },
@@ -41,7 +41,7 @@ export default function AdminTarifas() {
           ]} />
       )}
       {sub === "tarifas" && (
-        <CrudTable key="tarifas" table="tarifas" orderBy="nombre" canDelete
+        <CrudTable key="tarifas" table="tarifas" orderBy="nombre" canDelete buscador="Buscar por nombre, transporte, concepto / equipo…"
           help="Tarifas propias de cada transporte. Por km: el valor se multiplica por los km. Fija: un importe por viaje (movimientos cortos, mov. local). Cuando cambia el precio, cargá una nueva con su fecha y desactivá la anterior (los movimientos ya elegidos la conservan)."
           columns={[
             { key: "nombre", label: "Nombre", type: "text", placeholder: "Caballini - Dic26 / Ch/Ac" },
@@ -55,7 +55,7 @@ export default function AdminTarifas() {
       )}
       {sub === "tarifarios" && (
         <div className="space-y-3">
-          <CrudTable key="tarifarios" table="tarifarios" orderBy="vigente_desde" canDelete
+          <CrudTable key="tarifarios" table="tarifarios" orderBy="vigente_desde" canDelete buscador="Buscar tarifario…"
             help="Tarifarios por km (FETRA, CATAC, DAS). Cada versión es un renglón; los valores por km se suben abajo desde un Excel. Desactivá las versiones viejas."
             columns={[{ key: "nombre", label: "Nombre", type: "text", placeholder: "FETRA / Dic26" }, { key: "vigente_desde", label: "Vigente desde", type: "date" }, { key: "activo", label: "Activo", type: "bool" }]} />
           <ValoresTarifario tarifarios={tarifarios} />
