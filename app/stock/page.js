@@ -59,7 +59,7 @@ function StockInner({ profile }) {
         supabase.from("productos").select("*").eq("activo", true).order("categoria").order("nombre"),
         supabase.from("plantas").select("*").eq("activa", true).order("nombre"),
       ]);
-      setProductos(p.data || []);
+      setProductos((p.data || []).filter((x) => !x.granel)); // el granel (bolsones) se maneja en Stock intermedio
       setPlantas(pl.data || []);
       setTodasPlantas(pl.data || []);
       if (esAdmin && !plantaId && pl.data?.[0]) setPlantaId(pl.data[0].id);
@@ -107,7 +107,7 @@ function StockInner({ profile }) {
     if (!plantaId) return setLotes([]);
     const { data } = await supabase
       .from("lotes")
-      .select("id, lote, stock, danado, producto_id, producto:productos(nombre, presentacion, categoria, kg_por_unidad, por_pallets)")
+      .select("id, lote, stock, danado, producto_id, producto:productos(nombre, presentacion, categoria, kg_por_unidad, por_pallets, granel)")
       .eq("planta_id", plantaId)
       .order("lote");
     setLotes(data || []);
@@ -550,7 +550,7 @@ function StockInner({ profile }) {
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                          {puedeAjustar && !esPal(l) && <button onClick={() => setAjuste({ loteId: l.id, delta: "", motivo: "" })} className="text-[13px] text-emerald-700 py-1">Ajustar</button>}
+                          {puedeAjustar && !esPal(l) && !l.producto?.granel && <button onClick={() => setAjuste({ loteId: l.id, delta: "", motivo: "" })} className="text-[13px] text-emerald-700 py-1">Ajustar</button>}
                           {profile.rol === "admin" && !esPal(l) && <button onClick={() => setReasig({ loteId: l.id, productoId: "" })} className="text-[13px] text-emerald-700 py-1">Cambiar producto</button>}
                           {profile.rol === "admin" && !esPal(l) && (
                             <label className="text-[13px] text-red-700 py-1 flex items-center gap-1">

@@ -10,6 +10,7 @@ import { comprimirRangos, traerPallets, agruparPallets } from "@/lib/pallets";
 import { useState, useEffect, useMemo, useRef } from "react";
 import * as XLSX from "xlsx";
 import PedidoExtra from "@/components/PedidoExtra";
+import ElegirBolsones from "@/components/ElegirBolsones";
 import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
 import RemitoConCopias, { SelectorCopias, useCopias } from "@/components/CopiasImpresion";
@@ -275,6 +276,7 @@ function GenerarInner({ profile }) {
     const conStock = new Set(lotes.map((l) => l.producto_id));
     return productos.filter(
       (p) => (conStock.has(p.id) || (modalidad !== "traslado" && (p.grupo || "semilla") !== "semilla")) && (modalidad === "generico" || modalidad === "traslado" || p.categoria === modalidad || p.categoria === "otro")
+        && (!p.granel || modalidad === "traslado") // granel (stock intermedio): solo se traslada
     );
   }, [productos, lotes, modalidad]);
 
@@ -321,6 +323,7 @@ function GenerarInner({ profile }) {
   // Despacho de planta: material y lote de un renglón que viene de una orden quedan fijos (solo puede bajar la cantidad).
   const fijoOrden = (it) => profile.rol === "operador" && !!it.ordenLineaId;
   const esMaiz = (it) => productoDe(it.productoId)?.categoria === "maiz";
+  const esGranel = (it) => !it.libre && !!productoDe(it.productoId)?.granel; // bolsones del stock intermedio
   const llevaPrecinto = (it) => esSemilla(it) && !esMaiz(it);
   const precintoTxt = (it) => {
     if (!llevaPrecinto(it)) return "";
@@ -338,11 +341,12 @@ function GenerarInner({ profile }) {
     const p = productoDe(it.productoId);
     const l = loteDe(it.loteId);
     if (!p) return "";
+    if (p.granel) return ["MAÍZ HÍBRIDO " + p.nombre, "GRANEL CALIBRADO", l ? `LOTE ${l.lote}` : "", it.extra].filter(Boolean).join(" · ").toUpperCase();
     const dl = datosDe(l);
     const kgLote = p.categoria === "maiz" && Number(dl.kg) ? `${fmtNum(dl.kg)} KG C/U` : "";
     return [nombreConPresentacion(p.nombre, p.presentacion), dl.calibre && !(l && up(l.lote).replace(/\s*-\s*/, "-").startsWith(`${up(dl.calibre)}-`)) ? `CALIBRE ${dl.calibre}` : "", l ? `LOTE ${l.lote}` : "", kgLote, precintoTxt(it) ? `PRECINTO ${precintoTxt(it)}` : "", (dl.calibre || (l && p.categoria === "maiz")) && /^CALIBRE\b/i.test(it.extra || "") ? "" : it.extra].filter(Boolean).join(" · ").toUpperCase();
   };
-  const kgUnidadDe = (it) => (it.libre || esGen ? Number(it.kgUnidad) || null : Number(datosDe(loteDe(it.loteId)).kg) || Number(productoDe(it.productoId)?.kg_por_unidad) || null);
+  const kgUnidadDe = (it) => (it.libre || esGen ? Number(it.kgUnidad) || null : it.bolsones?.length ? Math.round((it.bolsonesKg / it.bolsones.length) * 1000) / 1000 : Number(datosDe(loteDe(it.loteId)).kg) || Number(productoDe(it.productoId)?.kg_por_unidad) || null);
 
   // Maestro de destinatarios: el administrador puede guardarlo (o actualizarlo) desde el propio remito.
   const destGuardado = destinatarios.find((d) => up(d.nombre) === up(remito.destinatario).trim()) || null;
@@ -864,6 +868,8 @@ function GenerarInner({ profile }) {
         if (profile.rol === "operador" && !esTraslado && !esGen && esSemilla(it) && !it.ordenLineaId)
           return `Ítem ${i + 1}: la semilla solo se despacha desde una orden de carga. Elegí la orden en "Orden de carga guardada"; si no está cargada, pedísela a Logística.`;
         if (!it.loteId && (esTraslado || esSemilla(it))) return `Ítem ${i + 1}: elegí el lote.`;
+        if (esGranel(it) && !esTraslado) return `Ítem ${i + 1}: los bolsones del stock intermedio solo se mueven con un traslado.`;
+        if (esGranel(it) && (it.bolsones?.length || 0) !== it.cant) return `Ítem ${i + 1}: tildá los bolsones que viajan (la cantidad sale de los bolsones elegidos).`;
         const lq = it.loteId ? loteDe(it.loteId) : null;
         if (lq && !esTraslado && calDe(lq) !== "aprobado") return `Ítem ${i + 1}: el lote ${lq.lote} está NO DISPONIBLE (estado de calidad: ${calidadInfo(calDe(lq)).t}). Elegí otro lote.`;
         if (llevaPrecinto(it) && !precintoTxt(it)) return `Ítem ${i + 1}: falta el precinto (es obligatorio).`;
@@ -1013,6 +1019,12 @@ function GenerarInner({ profile }) {
       const { data: rr } = await supabase.from("remitos").select("punto_venta, numero").eq("id", data).maybeSingle();
       pvEmitido = rr?.punto_venta || auto.punto_venta;
       numEmitido = rr?.numero || "";
+    }
+    // Stock intermedio: los bolsones elegidos quedan en tránsito con este traslado
+    const idsBolsones = esTraslado ? items.flatMap((it) => (esGranel(it) ? it.bolsones || [] : [])) : [];
+    if (idsBolsones.length && data) {
+      const { error: eB } = await supabase.rpc("intermedio_en_transito", { p_remito: data, p_ids: idsBolsones });
+      if (eB) setError(`El remito quedó registrado, pero no se pudieron marcar los bolsones en tránsito: ${friendlyError(eB)}. Avisale a Logística.`);
     }
     if (esGen && piSel && data) {
       const { error: eV } = await supabase.rpc("vincular_remito_interno", { p_interno: piSel, p_remito: data });
@@ -1719,7 +1731,7 @@ function GenerarInner({ profile }) {
                           </select>
                         </>
                       )}
-                      <input value={it.cantidad} onChange={(e) => updItem(it.id, { cantidad: e.target.value.replace(",", ".") })} placeholder="0" inputMode="decimal" className={`${inp} text-right`} />
+                      <input value={it.cantidad} onChange={(e) => updItem(it.id, { cantidad: e.target.value.replace(",", ".") })} readOnly={esGranel(it)} title={esGranel(it) ? "Sale de los bolsones elegidos" : undefined} placeholder="0" inputMode="decimal" className={`${inp} text-right ${esGranel(it) ? "bg-stone-100" : ""}`} />
                       {items.length > 1 ? (
                         <button type="button" onClick={() => setItems((a) => a.filter((x) => x.id !== it.id))} className="text-stone-400 hover:text-red-600 text-lg leading-none justify-self-end" aria-label={`Quitar ítem ${idx + 1}`}>
                           ×
@@ -1728,6 +1740,10 @@ function GenerarInner({ profile }) {
                         <span />
                       )}
                     </div>
+                    {esGranel(it) && l && esTraslado && (
+                      <ElegirBolsones planta={plantaId || planta0?.id} productoId={it.productoId} lote={l.lote} elegidos={it.bolsones || []}
+                        onCambio={(ids, kg) => updItem(it.id, { bolsones: ids, bolsonesKg: kg, cantidad: ids.length ? String(ids.length) : "" })} />
+                    )}
                     <div className="mt-2 flex items-center justify-between gap-3 flex-wrap text-[12px]">
                       <div className="text-stone-400 min-w-0">
                         {l && (

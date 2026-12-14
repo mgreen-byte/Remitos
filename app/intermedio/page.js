@@ -29,6 +29,7 @@ function Intermedio({ profile }) {
   const [f, setF] = useState({ planta: "", hibrido: "", campania: "", q: "" });
   const [abiertos, setAbiertos] = useState(new Set());
   const [archivo, setArchivo] = useState(null); // { nombre, filas }
+  const [transito, setTransito] = useState([]);
 
   const cargar = async () => {
     const todos = [];
@@ -38,11 +39,12 @@ function Intermedio({ profile }) {
       todos.push(...(data || []));
       if (!data || data.length < 1000) break;
     }
-    const [pl, im] = await Promise.all([
+    const [pl, im, tr] = await Promise.all([
       supabase.from("plantas").select("id, nombre").eq("activa", true).order("nombre"),
       supabase.from("intermedio_importes").select("*").order("at", { ascending: false }).limit(30),
+      supabase.from("intermedio_bolsones").select("id, planta_id, hibrido, lote, kg, remito_id, remito:remitos(punto_venta, numero, fecha, planta_destino_id)").eq("estado", "transito"),
     ]);
-    setBs(todos); setPlantas(pl.data || []); setImps(im.data || []);
+    setBs(todos); setPlantas(pl.data || []); setImps(im.data || []); setTransito(tr.data || []);
   };
   useEffect(() => { cargar(); }, []);
 
@@ -62,6 +64,17 @@ function Intermedio({ profile }) {
   }, [vis, plPorId]);
   const kgVis = vis.reduce((a, b) => a + Number(b.kg), 0);
   const hibridos = [...new Set(bs.map((b) => b.hibrido))].sort();
+  const sinProducto = [...new Set(bs.filter((b) => !b.producto_id).map((b) => b.hibrido))].sort();
+  const vincular = async () => {
+    const { error } = await supabase.rpc("intermedio_vincular");
+    if (error) return setMsg({ tipo: "error", texto: friendlyError(error) });
+    setMsg({ tipo: "ok", texto: "Bolsones vinculados con el catálogo." }); cargar();
+  };
+  const viajes = useMemo(() => {
+    const m = new Map();
+    transito.forEach((b) => { const k = b.remito_id; if (!m.has(k)) m.set(k, { remito: b.remito, origen: b.planta_id, bs: [] }); m.get(k).bs.push(b); });
+    return [...m.values()];
+  }, [transito]);
   const campanias = [...new Set(bs.map((b) => b.campania).filter(Boolean))].sort();
 
   const elegirArchivo = async (e) => {
@@ -106,6 +119,26 @@ function Intermedio({ profile }) {
         {falta && <div className="text-sm rounded p-3 border bg-amber-50 border-amber-200 text-amber-800">Falta correr migration_122.sql en Supabase.</div>}
         {msg.texto && <div className={`text-sm rounded p-3 border ${msg.tipo === "error" ? "bg-red-50 border-red-200 text-red-800" : "bg-emerald-50 border-emerald-200 text-emerald-800"}`}>{msg.texto}</div>}
 
+        {opera && sinProducto.length > 0 && (
+          <div className="text-[13px] rounded p-3 border bg-amber-50 border-amber-200 text-amber-900 flex flex-wrap items-center gap-2">
+            <span>Para poder trasladarlos con remito, estos híbridos necesitan su producto en el catálogo (Administración → Productos, Maíz, con el nombre igual al híbrido y tilde “Granel (intermedio)”): <b>{sinProducto.join(", ")}</b>.</span>
+            <button onClick={vincular} className="ml-auto px-2.5 py-1 rounded border border-amber-400 bg-white text-amber-900">Ya los creé: vincular</button>
+          </div>
+        )}
+        {viajes.length > 0 && (
+          <div className="panel p-3 text-[13px]">
+            <div className="font-semibold text-stone-800 mb-1">En tránsito</div>
+            {viajes.map((v, i) => (
+              <div key={i} className="flex flex-wrap gap-x-3">
+                <span className="font-mono">Remito {v.remito ? `${v.remito.punto_venta}-${v.remito.numero}` : "—"}</span>
+                <span>{plPorId[v.origen] || "—"} → {plPorId[v.remito?.planta_destino_id] || "—"}</span>
+                <span className="text-stone-600">{fmtNum(v.bs.length)} bolsones · {kgTxt(v.bs.reduce((a, b) => a + Number(b.kg), 0))}</span>
+                <span className="text-stone-500">{[...new Set(v.bs.map((b) => `${b.hibrido} ${b.lote}`))].join(" · ")}</span>
+              </div>
+            ))}
+            <div className="text-[12px] text-stone-500 mt-1">Pasan a la planta de destino cuando la reciben en Traslados.</div>
+          </div>
+        )}
         {archivo && <Importar archivo={archivo} plantas={plantas} onCerrar={() => setArchivo(null)} onListo={(t) => { setMsg({ tipo: "ok", texto: t }); cargar(); }} setMsg={setMsg} />}
 
         <div className="panel p-3 flex flex-wrap items-end gap-3">

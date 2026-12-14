@@ -133,7 +133,7 @@ function AdminInner({ profile }) {
             deleteRpc="eliminar_productos"
             importarCatalogo
             nuevoDefault={{ categoria: "soja", grupo: "semilla" }}
-            help="Todo lo que se remite: semillas, insumos y ensamblajes. Para insumos y ensamblajes elegí Categoría “Otro” y completá el Grupo. Podés editar o eliminar un producto; si ya tiene lotes cargados no se puede eliminar: desactivalo en “Activo”. Variedades/híbridos y su presentación. Los kg por unidad se usan para calcular el peso del remito (ej. Big Bag 800 / 1000 / 1089 kg: cargá una fila por cada presentación). En “Alias” poné otros nombres con los que viene el producto en el Excel de la OC, separados por coma, para que se reconozca solo."
+            help="Todo lo que se remite: semillas, insumos y ensamblajes. Para insumos y ensamblajes elegí Categoría “Otro” y completá el Grupo. Podés editar o eliminar un producto; si ya tiene lotes cargados no se puede eliminar: desactivalo en “Activo”. Variedades/híbridos y su presentación. Los kg por unidad se usan para calcular el peso del remito (ej. Big Bag 800 / 1000 / 1089 kg: cargá una fila por cada presentación). “Granel (intermedio)”: maíz desgranado y calibrado en bolsones (Stock intermedio); el nombre tiene que ser el HÍBRIDO tal cual viene en el Excel de Satus (ej. “ST9939 VIP3”), o ponelo en Alias. En “Alias” poné otros nombres con los que viene el producto en el Excel de la OC, separados por coma, para que se reconozca solo."
             columns={[
               { key: "grupo", label: "Grupo", type: "select", options: [{ value: "semilla", label: "Semilla" }, { value: "insumo", label: "Insumo" }, { value: "ensamblaje", label: "Ensamblaje" }] },
               { key: "categoria", label: "Categoría", type: "select", options: [{ value: "soja", label: "Soja" }, { value: "maiz", label: "Maíz" }, { value: "otro", label: "Otro" }] },
@@ -141,6 +141,7 @@ function AdminInner({ profile }) {
               { key: "presentacion", label: "Presentación", type: "text", upper: true, placeholder: "BIG BAG 1000 KG" },
               { key: "kg_por_unidad", label: "Kg por unidad", type: "number" },
               { key: "por_pallets", label: "Por pallets", type: "bool" },
+              { key: "granel", label: "Granel (intermedio)", type: "bool" },
               { key: "alias", label: "Alias (Excel)", type: "list", placeholder: "nombre 1, nombre 2" },
               { key: "activo", label: "Activo", type: "bool" },
             ]}
