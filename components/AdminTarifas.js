@@ -26,17 +26,20 @@ export default function AdminTarifas() {
       </div>
       <div className="text-[12.5px] text-stone-600 bg-white border border-stone-200 rounded-md px-3 py-2">
         Cómo se calcula cada movimiento: <b>(( $/tn del tarifario × aforo ) + ( $/km × km ) + fijo + extra ) × (1 − descuento %) × N°</b>, más IVA 21 %.
-        La tarifa sale sola: si el transporte tiene tarifario en su acuerdo, ese; si no, su única tarifa vigente. Aforo = el mayor entre el aforo del acuerdo y los kg enviados.
+        La tarifa sale sola: si el transporte tiene tarifario en su acuerdo, ese; si no, su única tarifa vigente. Aforo = el mayor entre el aforo del acuerdo (según el tipo de unidad pedida: semi, chasis o bitren) y los kg enviados.
         Retira el cliente, desestimados y cancelados van sin costo. En cada movimiento el Admin puede cambiarlo.
       </div>
       {sub === "acuerdos" && (
         <CrudTable key="acuerdos" table="transporte_acuerdos" orderBy="transportista_id" canDelete buscador="Buscar por transporte, tarifario, notas…"
-          help="Un renglón por transporte: qué tarifario por km usa (si tiene), el descuento pactado sobre ese tarifario (10 = 10 %; negativo = recargo) y el aforo (toneladas mínimas que se cobran)."
+          help="Un renglón por transporte: qué tarifario por km usa (si tiene), el descuento pactado sobre ese tarifario (10 = 10 %; negativo = recargo) y el aforo (toneladas mínimas que se cobran). El aforo semi es el general; si el pedido es Chasis, Bitren T1 o Bitren T2 y ese aforo está cargado, se usa ese (vacío = el general)."
           columns={[
             { key: "transportista_id", label: "Transporte", type: "select", options: optT },
             { key: "tarifario_id", label: "Tarifario por km", type: "select", nullable: true, options: tarifarios.map((t) => ({ value: t.id, label: t.nombre })) },
             { key: "descuento_pct", label: "Descuento %", type: "number" },
-            { key: "aforo_tn", label: "Aforo (tn)", type: "number" },
+            { key: "aforo_tn", label: "Aforo semi (tn)", type: "number" },
+            { key: "aforo_chasis_tn", label: "Aforo chasis (tn)", type: "number" },
+            { key: "aforo_bitren_t1_tn", label: "Aforo bitren T1 (tn)", type: "number" },
+            { key: "aforo_bitren_t2_tn", label: "Aforo bitren T2 (tn)", type: "number" },
             { key: "notas", label: "Notas", type: "text", nullable: true },
           ]} />
       )}

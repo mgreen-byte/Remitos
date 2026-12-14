@@ -705,7 +705,7 @@ function Editor({ x, listas, tiposCarga, tarifasL = { tarifas: [], tarifarios: [
         </Grupo>
       )}
       {x.tarifa && (
-        <Grupo t="Tarifa" nota="Vacío = lo que sale solo (acuerdo del transporte, km del recorrido, aforo = el mayor entre el del acuerdo y los kg enviados; con CPE, los kg descargados).">
+        <Grupo t="Tarifa" nota="Vacío = lo que sale solo (acuerdo del transporte, km del recorrido, aforo = el mayor entre el del acuerdo (según la unidad pedida: semi, chasis o bitren) y los kg enviados; con CPE, los kg descargados).">
           <div className="col-span-2"><label className={lab}>Tarifa</label>
             <select value={d.tarifa_ref} onChange={(e) => set("tarifa_ref", e.target.value)} className={inp}>
               <option value="">{t.auto && t.nombre ? `Automática (${t.nombre})` : t.auto ? `Automática (${t.falta || "sin tarifa"})` : "Automática"}</option>
@@ -786,7 +786,7 @@ function TarifaDetalle({ x, esAdmin, onEditar }) {
   return (
     <div className="space-y-1">
       {fila("Tarifa", <>{t.nombre || <span className="text-red-700">{t.falta || "sin tarifa"}</span>}{t.auto && t.nombre ? <span className="text-stone-400"> (automática)</span> : null}</>)}
-      {t.tipo && fila("Km / aforo", `${t.km != null ? `${fmtNum(t.km)} km${t.km_manual ? " (a mano)" : ""}` : "— km"}${t.tipo === "tarifario" ? ` · ${t.aforo != null ? `${fmtNum(t.aforo)} tn${t.aforo_manual ? " (a mano)" : ""}` : "— tn"}` : ""}`)}
+      {t.tipo && fila("Km / aforo", `${t.km != null ? `${fmtNum(t.km)} km${t.km_manual ? " (a mano)" : ""}` : "— km"}${t.tipo === "tarifario" ? ` · ${t.aforo != null ? `${fmtNum(t.aforo)} tn${t.aforo_manual ? " (a mano)" : t.aforo_unidad ? ` (aforo ${String(t.unidad || "").toLowerCase()})` : ""}` : "— tn"}` : ""}`)}
       {t.subtotal != null && fila("Cálculo", `${calc}${t.descuento ? ` − ${fmtNum(t.descuento)} %` : ""}${Number(t.n) !== 1 ? ` × ${String(t.n).replace(".", ",")}` : ""}`)}
       {t.falta && t.tipo && fila("Falta", <span className="text-red-700">{t.falta}</span>)}
       {fila("Estimado", t.subtotal != null ? <b>{pesos(t.subtotal)} + IVA = {pesos(t.total)}</b> : "—")}
