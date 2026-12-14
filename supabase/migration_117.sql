@@ -12,9 +12,11 @@ begin
   d := pg_get_functiondef('public._mov_tarifa(uuid,date,numeric,numeric,boolean,text,text)'::regprocedure);
   if position('v_modo_fact' in d) > 0 then return; end if;
   -- p_k termina en "!" = cálculo con los km facturados (llamada interna)
-  i := position(E'\nbegin\n' in d);
-  if i = 0 then raise exception 'migration_117: _mov_tarifa sin begin (avisale a Claude)'; end if;
-  cab := left(d, i); cuerpo := substr(d, i + 1);
+  -- (se busca el primer "begin" del cuerpo, aunque los renglones terminen en \r\n)
+  i := position('begin' in lower(substr(d, position('declare' in lower(d)))));
+  if i = 0 or position('declare' in lower(d)) = 0 then raise exception 'migration_117: _mov_tarifa sin begin (avisale a Claude)'; end if;
+  i := position('declare' in lower(d)) + i - 1;
+  cab := left(d, i - 1); cuerpo := substr(d, i);
   cuerpo := regexp_replace(cuerpo, '\mp_k\M', 'v_k', 'g');
   n := cab || cuerpo;
   n := replace(n, 'v_sub numeric; v_falta text; v_tid uuid; v_cant int;',
@@ -22,8 +24,8 @@ begin
   n := replace(n, 'v_km := coalesce(d.km_fact, _viaje_km(v_k, p_id), round(p_km));',
                   'v_km := coalesce(case when v_modo_fact then d.km_fact end, _viaje_km(v_k, p_id), round(p_km));');
   n := replace(n, $a$'km', v_km, 'km_manual', d.km_fact is not null,$a$, $a$'km', v_km, 'km_manual', false,$a$);
-  n := replace(n, E'  return jsonb_build_object(\n    ''ref'', v_ref,',
-                  E'  if not v_modo_fact and d.km_fact is not null then\n    v_fc := _mov_tarifa(p_transportista, p_fecha, p_km, p_kg_env, p_sin_costo, v_k || ''!'', p_id);\n  end if;\n  return jsonb_build_object(\n    ''ref'', v_ref,');
+  n := regexp_replace(n, 'return\s+jsonb_build_object\(\s*''ref'', v_ref,',
+                  E'if not v_modo_fact and d.km_fact is not null then v_fc := _mov_tarifa(p_transportista, p_fecha, p_km, p_kg_env, p_sin_costo, v_k || ''!'', p_id); end if;\n  return jsonb_build_object(''ref'', v_ref,');
   n := replace(n, $a$'fact', jsonb_build_object('n_fc', d.n_fc,$a$,
                   $a$'fact', jsonb_build_object('km_fact', d.km_fact, 'calc', (v_fc->>'total')::numeric, 'facturado_ef', coalesce(d.facturado, (v_fc->>'total')::numeric), 'falta_calc', v_fc->>'falta', 'n_fc', d.n_fc,$a$);
   if position('v_k text := rtrim' in n) = 0 or position('case when v_modo_fact then d.km_fact end' in n) = 0
