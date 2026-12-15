@@ -93,7 +93,10 @@ function ValoresTarifario({ tarifarios }) {
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true });
       const out = [];
       for (const r of rows) {
-        const a = Number(String(r[0] ?? "").replace(",", ".")), b = Number(String(r[1] ?? "").replace(/\$|\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+        // Si la celda ya es número (lo normal en Excel), se usa tal cual: no hay que tocar el punto decimal
+        // (antes un valor con 3 decimales, ej. 14718.265, se leía como 14718265).
+        const a = typeof r[0] === "number" ? r[0] : Number(String(r[0] ?? "").replace(",", "."));
+        const b = typeof r[1] === "number" ? r[1] : Number(String(r[1] ?? "").replace(/\$|\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
         if (Number.isInteger(a) && a > 0 && b >= 0 && !Number.isNaN(b)) out.push({ km: a, valor: b });
       }
       if (!out.length) return setMsg({ e: true, t: "No encontré filas con Km (columna A) y Valor (columna B)." });
