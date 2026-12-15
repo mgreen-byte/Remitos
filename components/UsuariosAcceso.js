@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { urlBase } from "@/lib/util";
 import { apiUsuarios, claveTemporal } from "@/lib/usuarios";
 
 const fmtIngreso = (t) => (t ? new Date(t).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nunca");
@@ -185,7 +186,9 @@ Cualquier duda, avisame. Saludos!`,
 function MensajeAcceso({ hecho }) {
   const [tipo, setTipo] = useState("general");
   const [copiado, setCopiado] = useState(false);
-  const url = typeof window !== "undefined" ? window.location.origin : "https://remitos-mu.vercel.app";
+  // La dirección oficial (NEXT_PUBLIC_SITE_URL, la misma de los links del chofer); no la de la pestaña,
+  // que puede ser una dirección interna de Vercel que pide iniciar sesión en Vercel.
+  const url = urlBase() || "https://remitos-mu.vercel.app";
   const txt = TEXTOS[tipo](hecho, url);
   const copiar = async () => { try { await navigator.clipboard.writeText(txt); setCopiado(true); setTimeout(() => setCopiado(false), 2000); } catch { /* sin portapapeles */ } };
   return (
