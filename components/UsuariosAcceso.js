@@ -84,6 +84,7 @@ export default function UsuariosAcceso({ onCreado }) {
               <div><b>{hecho.nuevo ? "Usuario creado" : "Clave cambiada"}: {hecho.quien}</b></div>
               <div>Pasale por un medio privado: usuario <b>{hecho.email}</b> · clave temporal <b className="font-mono">{hecho.clave}</b></div>
               <div className="text-emerald-800">Al entrar, la plataforma le va a pedir que elija su propia clave.{hecho.nuevo && " Ahora completale el rol, la planta y los permisos en la tabla de abajo."}</div>
+              <MensajeAcceso hecho={hecho} />
               <button onClick={() => setHecho(null)} className="text-xs underline text-emerald-800">Cerrar</button>
             </div>
           )}
@@ -147,6 +148,60 @@ export default function UsuariosAcceso({ onCreado }) {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+// Mensaje listo para mandar por WhatsApp o mail con la página, el usuario y la clave temporal
+const TEXTOS = {
+  general: (h, url) => `Hola! Te paso el acceso a la plataforma de Despacho y Stock de Stine:
+
+🌐 Página: ${url}
+👤 Usuario: ${h.email}
+🔑 Clave temporal: ${h.clave}
+
+La primera vez que entres te va a pedir que elijas tu propia contraseña (mínimo 8 caracteres). Después podés cambiarla cuando quieras desde el menú → "Cambiar contraseña".
+
+Si tenés algún problema para entrar, avisame. Saludos!`,
+  transporte: (h, url) => `Hola! Te paso el acceso al portal de transportes de Stine, donde vas a ver los pedidos de unidad, a quién facturar cada viaje y el link para el chofer:
+
+🌐 Página: ${url}
+👤 Usuario: ${h.email}
+🔑 Clave temporal: ${h.clave}
+
+La primera vez que entres te va a pedir que elijas tu propia contraseña (mínimo 8 caracteres). Te recomiendo guardar la página en el celular para tenerla a mano.
+
+Cualquier duda, avisame. Saludos!`,
+  vista: (h, url) => `Hola! Te paso el acceso al portal de transportes de Stine, donde vas a poder ver los pedidos de unidad y los viajes, y a quién facturar cada uno:
+
+🌐 Página: ${url}
+👤 Usuario: ${h.email}
+🔑 Clave temporal: ${h.clave}
+
+La primera vez que entres te va a pedir que elijas tu propia contraseña (mínimo 8 caracteres). Te recomiendo guardar la página en el celular para tenerla a mano.
+
+Cualquier duda, avisame. Saludos!`,
+};
+function MensajeAcceso({ hecho }) {
+  const [tipo, setTipo] = useState("general");
+  const [copiado, setCopiado] = useState(false);
+  const url = typeof window !== "undefined" ? window.location.origin : "https://remitos-mu.vercel.app";
+  const txt = TEXTOS[tipo](hecho, url);
+  const copiar = async () => { try { await navigator.clipboard.writeText(txt); setCopiado(true); setTimeout(() => setCopiado(false), 2000); } catch { /* sin portapapeles */ } };
+  return (
+    <div className="mt-2 rounded border border-emerald-200 bg-white p-2 space-y-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <b className="text-stone-700">Mensaje para mandarle:</b>
+        {[["general", "General"], ["transporte", "Transporte"], ["vista", "Transporte solo vista"]].map(([k, t]) => (
+          <button key={k} onClick={() => setTipo(k)} className={`px-2 py-0.5 rounded border ${tipo === k ? "bg-emerald-700 text-white border-emerald-700" : "border-stone-300 text-stone-700"}`}>{t}</button>
+        ))}
+      </div>
+      <pre className="whitespace-pre-wrap text-[12.5px] text-stone-800 font-sans bg-stone-50 rounded p-2 max-h-56 overflow-y-auto">{txt}</pre>
+      <div className="flex gap-2">
+        <button onClick={copiar} className="px-3 py-1 rounded bg-emerald-700 text-white text-xs">{copiado ? "✓ Copiado" : "Copiar mensaje"}</button>
+        <a href={`https://wa.me/?text=${encodeURIComponent(txt)}`} target="_blank" rel="noreferrer" className="px-3 py-1 rounded border border-emerald-700 text-emerald-800 text-xs">Abrir en WhatsApp</a>
+        <a href={`mailto:${hecho.email}?subject=${encodeURIComponent("Acceso a Despacho y Stock - Stine")}&body=${encodeURIComponent(txt)}`} className="px-3 py-1 rounded border border-stone-300 text-stone-700 text-xs">Abrir en Outlook</a>
+      </div>
     </div>
   );
 }
