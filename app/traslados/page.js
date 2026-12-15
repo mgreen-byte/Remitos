@@ -1,5 +1,6 @@
 "use client";
 
+import { descargarDetalleBolsones } from "@/lib/bolsonesPdf";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
@@ -174,6 +175,9 @@ function TrasladosInner({ profile }) {
                     <div>Emitido por {r.usuario_nombre}{r.created_at ? ` · ${new Date(r.created_at).toLocaleString("es-AR")}` : ""}</div>
                     <div>{[r.transportista_nombre, r.chofer_nombre, [r.chasis, r.acoplado].filter(Boolean).join(" / ")].filter(Boolean).join(" · ") || "Sin datos de transporte"}</div>
                     {r.estado === "recibido" && <div className="text-emerald-800">Recibido por {r.recibido_por_nombre} el {r.recibido_at ? new Date(r.recibido_at).toLocaleString("es-AR") : ""}.{r.obs_recepcion ? ` Obs.: ${r.obs_recepcion}` : ""}</div>}
+                    {items.some((i) => /GRANEL CALIBRADO/.test(i.descripcion || "")) && r.estado !== "rechazado" && (
+                      <button type="button" onClick={() => descargarDetalleBolsones(supabase, r.id).catch((x) => alert(x.message))} className="mt-1 px-2.5 py-1 rounded border border-amber-400 bg-amber-50 text-amber-900 text-[12.5px]">📄 Detalle de bolsones (PDF)</button>
+                    )}
                     {r.estado === "rechazado" && <div className="text-red-700">Rechazado por {r.recibido_por_nombre} el {r.recibido_at ? new Date(r.recibido_at).toLocaleString("es-AR") : ""}. Motivo: {r.motivo_rechazo}. El stock volvió a {r.origen?.nombre}.</div>}
                   </div>
 

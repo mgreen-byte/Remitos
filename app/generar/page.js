@@ -10,6 +10,7 @@ import { comprimirRangos, traerPallets, agruparPallets } from "@/lib/pallets";
 import { useState, useEffect, useMemo, useRef } from "react";
 import * as XLSX from "xlsx";
 import PedidoExtra from "@/components/PedidoExtra";
+import { descargarDetalleBolsones } from "@/lib/bolsonesPdf";
 import ElegirBolsones from "@/components/ElegirBolsones";
 import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
@@ -1032,7 +1033,8 @@ function GenerarInner({ profile }) {
       else supabase.rpc("pedidos_internos_para_remito").then(({ data: d2 }) => setPisRemitir(d2 || []));
     }
     setItemsHoja(renglonesHoja());
-    setEmitido({ id: data, pv: pvEmitido, numero: numEmitido, pdf: modo === "pdf" });
+    setEmitido({ id: data, pv: pvEmitido, numero: numEmitido, pdf: modo === "pdf", bolsones: idsBolsones.length });
+    if (idsBolsones.length && data) descargarDetalleBolsones(supabase, data).catch(() => {});
     // COT automático: se espera la respuesta de ARBA para que el COT salga impreso
     let cotObtenido = "";
     if (pedirCot && data) {
@@ -1120,6 +1122,7 @@ function GenerarInner({ profile }) {
               ) : (
                 <button onClick={() => window.print()} className="btn-secundario">Imprimir de nuevo</button>
               )}
+              {emitido.bolsones > 0 && <button onClick={() => descargarDetalleBolsones(supabase, emitido.id).catch((x) => setError(x.message))} className="btn-secundario">Detalle de bolsones (PDF)</button>}
               <button onClick={() => reiniciar()} className="btn-primario">Nuevo remito</button>
             </div>
           </div>

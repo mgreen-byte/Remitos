@@ -6,6 +6,7 @@ import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
 import { supabase } from "@/lib/supabaseClient";
 import { fmtNum, norm, friendlyError } from "@/lib/util";
+import { descargarDetalleBolsones } from "@/lib/bolsonesPdf";
 import { leerSatus, esStine, plantaDe } from "@/lib/satusExcel";
 
 // Stock intermedio de maíz (desgranado y calibrado, sin curar ni embolsar), bolsón por bolsón (migration_122).
@@ -134,6 +135,7 @@ function Intermedio({ profile }) {
                 <span>{plPorId[v.origen] || "—"} → {plPorId[v.remito?.planta_destino_id] || "—"}</span>
                 <span className="text-stone-600">{fmtNum(v.bs.length)} bolsones · {kgTxt(v.bs.reduce((a, b) => a + Number(b.kg), 0))}</span>
                 <span className="text-stone-500">{[...new Set(v.bs.map((b) => `${b.hibrido} ${b.lote}`))].join(" · ")}</span>
+                <button onClick={() => descargarDetalleBolsones(supabase, v.bs[0].remito_id).catch((x) => setMsg({ tipo: "error", texto: x.message }))} className="text-sky-700 underline">Detalle (PDF)</button>
               </div>
             ))}
             <div className="text-[12px] text-stone-500 mt-1">Pasan a la planta de destino cuando la reciben en Traslados.</div>
