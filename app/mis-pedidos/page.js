@@ -49,6 +49,7 @@ function MisPedidos({ profile }) {
 
   const [viajes, setViajes] = useState({}); // viajes compartidos (mismo camión)
   const [guardadoA, setGuardadoA] = useState(null); // sin señal: hora de los datos guardados
+  const [factA, setFactA] = useState({}); // pedido → a quién facturar (subsidiaria)
   const cargar = useCallback(async () => {
     let r0; try { r0 = await supabase.rpc("mis_pedidos"); } catch (x) { r0 = { error: x }; }
     const { data, error: e } = r0;
@@ -62,6 +63,9 @@ function MisPedidos({ profile }) {
     setLista(data || []);
     guardarDatos(`p:${profile.id}`, { lista: data || [], marcas: leerDatos(`p:${profile.id}`)?.datos?.marcas || { marcas: [], fotos: [] } });
     cargarViajes(supabase).then(setViajes);
+    // A quién facturar cada pedido (si falta la migración, no rompe)
+    const idsTodos = (data || []).map((x) => x.pedido?.id).filter(Boolean);
+    if (idsTodos.length) supabase.rpc("mis_facturar_a", { p_pedidos: idsTodos }).then(({ data: fa, error: ef }) => { if (!ef) setFactA(Object.fromEntries((fa || []).map((r) => [r.pedido_id, r.facturar_a]))); });
     // Remitos conformados que ya subió (si falta la migración, no rompe)
     supabase.rpc("mis_conformes_entrega").then(({ data: cs, error: e2 }) => {
       if (e2) return;
@@ -97,6 +101,27 @@ function MisPedidos({ profile }) {
   }, [sincronizar]);
   const sinSenal = () => (typeof navigator !== "undefined" && navigator.onLine === false) || pend.length > 0;
 
+  const exportar = async () => {
+    const XLSX = await import("xlsx");
+    const filas = lista.map((x) => {
+      const { pedido: p, orden: o } = x;
+      const pi = x.tipo === "interno" ? x.interno : null;
+      const ls = lineasConDestino(o, x.lineas, plantasD);
+      return {
+        "N°": o.numero, Tipo: pi ? "Interno" : o.modalidad === "traslado" ? "Traslado" : "Despacho", Estado: { asignado: "Para responder", falta: "Falta la unidad", aceptado: "Programado", en_viaje: "En viaje", finalizado: "Entregado", rechazado: "Rechazado", cancelado: "Cancelado por Stine" }[est(x)] || est(x),
+        "Fecha de carga": o.fecha_carga ? fmtFecha(o.fecha_carga) : "",
+        Carga: pi ? nombrePunto(pi.carga) : [...new Set(ls.map((l) => corto(l.planta_nombre)).filter(Boolean))].join(" / "),
+        Destino: pi ? nombrePunto(pi.descarga) : [...new Set(ls.map(lugar).filter(Boolean))].join(" / "),
+        Unidades: pi ? "" : ls.reduce((a, l) => a + Number(l.cantidad || 0), 0),
+        Kg: pi ? "" : Math.round(ls.reduce((a, l) => a + Number(l.kilos || 0), 0)),
+        "Tipo de unidad": o.tipo_unidad || "", Transporte: x.transporte || "", Chofer: o.chofer?.nombre || "", Chasis: o.chasis || "", Acoplado: o.acoplado || "",
+        "Facturar a": factA[p.id] || "",
+      };
+    });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas), "Pedidos");
+    XLSX.writeFile(wb, `Mis pedidos ${new Date().toLocaleDateString("es-AR").replace(/\//g, "-")}.xlsx`);
+  };
   const est = (x) => (x.orden.estado === "cancelada" ? "cancelado" : x.pedido.entrega_at ? "finalizado" : x.pedido.salida_at ? "en_viaje"
     : x.pedido.estado === "aceptado" ? (tieneUnidad(x.pedido, x.orden) ? "aceptado" : "falta") : x.pedido.estado);
   const [confEnt, setConfEnt] = useState({}); // pedido_id -> remitos conformados subidos
@@ -240,7 +265,10 @@ function MisPedidos({ profile }) {
       <input ref={fotoRef} type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={(e) => subirFotoParada([...e.target.files])} />
       <div className="max-w-4xl mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-4">
         <header>
-          <h1 className="text-[20px] sm:text-[22px] font-semibold text-stone-900">Mis pedidos de unidad</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-[20px] sm:text-[22px] font-semibold text-stone-900">Mis pedidos de unidad</h1>
+            {lista.length > 0 && <button type="button" onClick={exportar} className="ml-auto px-3 py-1.5 rounded-md border border-emerald-700 text-emerald-800 text-[13px] bg-white">Exportar Excel</button>}
+          </div>
           <details className="text-stone-500 text-[13px] mt-0.5"><summary className="cursor-pointer select-none">¿Cómo funciona?</summary><p className="mt-1">Tocá cada viaje para ver el detalle. Revisá el recorrido y la carga, y <b>aceptá</b> o <b>rechazá</b> (con motivo). El chofer, las patentes y el tipo de equipo los podés cargar al aceptar o más tarde.</p></details>
         </header>
         {lista.length > 0 && (
@@ -331,6 +359,7 @@ function MisPedidos({ profile }) {
                 </button>
                 {ab && (
                 <div className="px-3 pb-3 space-y-2">
+                <div className="text-[13.5px] rounded bg-stone-100 px-2 py-1 inline-block">Facturar a: <b>{factA[p.id] || "consultar a Logística"}</b></div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   {o.fecha_carga && <span className="text-[13px] text-stone-700">Carga: <b>{fmtFecha(o.fecha_carga)}{pi ? horaTexto(pi) : o.hora_presentacion ? ` · presentarse ${String(o.hora_presentacion).slice(0, 5)} hs` : ""}</b></span>}
                   <span className="text-[13px] text-stone-500">{o.tipo_unidad || "unidad a definir"}</span>
