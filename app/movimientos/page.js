@@ -402,7 +402,7 @@ function Movimientos({ profile }) {
         {et.falta && plata && <div className="text-sm rounded p-3 border bg-amber-50 border-amber-200 text-amber-800">Para usar etiquetas falta correr migration_120.sql en Supabase.</div>}
         {visibles.length > 0 && <Resumen filas={ordenados} plata={plata} />}
         {vista === "planilla" ? (
-          <Planilla filas={ordenados} onAbrir={setAbierto} esAdmin={plata} plata={plata} sel={sel} alternar={alternar} onFila={actualizarFila} et={et} quien={profile.nombre} />
+          <Planilla filas={ordenados} onAbrir={setAbierto} esAdmin={plata} plata={plata} sel={sel} alternar={alternar} todos={(si) => setSel(si ? new Set(ordenados.map((x) => x.id)) : new Set())} onFila={actualizarFila} et={et} quien={profile.nombre} />
         ) : (
           <>
             {visibles.length > 0 && <BarraGrupos por={agruparPor} setPor={setAgruparPor} grupos={grupos} pl={pl} />}
@@ -501,7 +501,7 @@ function Resumen({ filas, plata }) {
   );
 }
 
-function Planilla({ filas, onAbrir, esAdmin, plata, sel, alternar, onFila, et, quien }) {
+function Planilla({ filas, onAbrir, esAdmin, plata, sel, alternar, todos, onFila, et, quien }) {
   const [max, setMax] = useState(300);
   const COLS = plata ? [["Etiquetas", 150], ...COLS_PLANILLA, ...COLS_PLATA] : COLS_PLANILLA;
   const filasP = useMemo(() => filas.map((x) => [x, filaPlanilla(x, plata)]), [filas, plata]);
@@ -523,7 +523,12 @@ function Planilla({ filas, onAbrir, esAdmin, plata, sel, alternar, onFila, et, q
               {COLS.map(([c, w]) => <th key={c} className="sticky top-0 z-20 bg-amber-50 border-b border-stone-200 px-2 text-right font-semibold tabular-nums whitespace-nowrap" style={{ minWidth: w, height: 26 }}>{c in tot ? (PLATA_COLS.has(c) ? pesos(tot[c]) : fmtNum(Math.round(tot[c] * 100) / 100)) : ""}</th>)}
             </tr>
             <tr className="text-left text-[11px] text-stone-600">
-              {esAdmin && <th className="sticky left-0 z-30 bg-stone-100 border-b border-stone-300" style={{ top: 26, width: 28, minWidth: 28, maxWidth: 28 }} />}
+              {esAdmin && <th className="sticky left-0 z-30 bg-stone-100 border-b border-stone-300 text-center" style={{ top: 26, width: 28, minWidth: 28, maxWidth: 28 }}>
+                <input type="checkbox" className="w-3.5 h-3.5 align-middle" title="Seleccionar todos (los que se ven con los filtros)"
+                  checked={filas.length > 0 && filas.every((x) => sel.has(x.id))}
+                  ref={(el) => { if (el) el.indeterminate = sel.size > 0 && !filas.every((x) => sel.has(x.id)); }}
+                  onChange={(e) => todos?.(e.target.checked)} />
+              </th>}
               <th className="sticky z-30 bg-stone-100 border-b border-r border-stone-300 px-2 py-1.5 font-semibold" style={{ top: 26, left: esAdmin ? 28 : 0, minWidth: 140 }}>Orden</th>
               {COLS.map(([c, w, der]) => <th key={c} className={`sticky z-20 bg-stone-100 border-b border-stone-300 px-2 py-1.5 font-semibold whitespace-nowrap ${der ? "text-right" : ""}`} style={{ top: 26, minWidth: w }}>{c.trim()}</th>)}
             </tr>
