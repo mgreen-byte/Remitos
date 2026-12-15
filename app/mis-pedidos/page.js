@@ -32,6 +32,7 @@ const PESO = { asignado: 0, falta: 1, aceptado: 2, en_viaje: 3, rechazado: 4, fi
 const inp = "w-full border border-stone-300 rounded-md px-3 py-2 text-[15px] sm:text-sm bg-white";
 
 function MisPedidos({ profile }) {
+  const sv = !!profile.solo_lectura; // usuario de solo vista: ve todo, no modifica nada
   const [lista, setLista] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
@@ -229,6 +230,7 @@ function MisPedidos({ profile }) {
 
   return (
     <NavBar profile={profile}>
+      {sv && <div className="mx-3 md:mx-6 mt-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[13px] text-sky-900">👁 Usuario de <b>solo vista</b>: ves los pedidos y viajes, pero no podés aceptar, cargar unidades ni marcar nada.</div>}
       {(guardadoA || pend.length > 0) && (
         <div className="mx-3 md:mx-6 mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-900 space-y-1">
           {guardadoA && <div>📶 <b>Sin señal.</b> Mostrando lo guardado a las {new Date(guardadoA).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}. Podés marcar las paradas igual: se guarda en el celular.</div>}
@@ -359,15 +361,15 @@ function MisPedidos({ profile }) {
 
                 {e === "cancelado" && <div className="text-[13px] text-red-700">Stine canceló este pedido{pi?.motivo_cancelacion ? `: ${pi.motivo_cancelacion}` : ""}. No hace falta hacer el viaje.</div>}
                 {p.salida_at && <div className="text-[12.5px] text-indigo-800">Salió {new Date(p.salida_at).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}{p.entrega_at ? ` · entregado ${new Date(p.entrega_at).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ""}</div>}
-                {!f && !cierre && ["aceptado", "en_viaje"].includes(e) && (
+                {!sv && !f && !cierre && ["aceptado", "en_viaje"].includes(e) && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     {e === "aceptado" && <button disabled={guardando} onClick={() => viaje(p.id, "salida")} className="px-3 py-2 rounded-md bg-indigo-700 text-white text-[14px] font-medium disabled:opacity-60">Salí (en viaje)</button>}
                     {e === "en_viaje" && <button disabled={guardando} onClick={() => (pi ? setCierre({ id: p.id, remito: pi.remito || "", cpe: pi.cpe || "", km: pi.km ?? "", kg_descargados: pi.kg_descargados ?? "" }) : viaje(p.id, "entrega"))} className="px-3 py-2 rounded-md bg-indigo-700 text-white text-[14px] font-medium disabled:opacity-60">Entregué</button>}
                     {e === "en_viaje" && <button disabled={guardando} onClick={() => viaje(p.id, "deshacer")} className="px-3 py-2 text-[13px] text-stone-500 underline">Deshacer “Salí”</button>}
                   </div>
                 )}
-                {!f && !cierre && ["aceptado", "en_viaje"].includes(e) && <LinkChofer pedidoId={p.id} numero={o.numero} fecha={o.fecha_carga} hora={pi ? pi.hora : o.hora_presentacion} chofer={o.chofer?.nombre} />}
-                {(e === "en_viaje" || (e === "finalizado" && p.entrega_at && Date.now() - new Date(p.entrega_at).getTime() < 7 * 864e5)) && (e === "finalizado" || recordar === p.id || (confEnt[p.id] || []).length > 0) && (
+                {!sv && !f && !cierre && ["aceptado", "en_viaje"].includes(e) && <LinkChofer pedidoId={p.id} numero={o.numero} fecha={o.fecha_carga} hora={pi ? pi.hora : o.hora_presentacion} chofer={o.chofer?.nombre} />}
+                {!sv && (e === "en_viaje" || (e === "finalizado" && p.entrega_at && Date.now() - new Date(p.entrega_at).getTime() < 7 * 864e5)) && (e === "finalizado" || recordar === p.id || (confEnt[p.id] || []).length > 0) && (
                   <SubirConformeEntrega pedidoId={p.id} lista={confEnt[p.id] || []} recordar={recordar === p.id} onListo={cargar} onDespues={() => setRecordar(null)}
                     puedeBorrar={(c) => c.created_at && new Date(c.created_at).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }) === hoy} />
                 )}
@@ -386,7 +388,8 @@ function MisPedidos({ profile }) {
                     </div>
                   </div>
                 )}
-                {!f && !cerrado && (
+                {sv && !cerrado && <button onClick={() => setVer(ver === p.id ? null : p.id)} className="px-1 text-[13px] text-sky-700 underline">{ver === p.id ? "Ocultar recorrido" : "Ver recorrido y carga"}</button>}
+                {!sv && !f && !cerrado && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     {p.estado !== "aceptado" && <button disabled={guardando} onClick={() => aceptar(x)} className="px-3 py-2 rounded-md bg-emerald-700 text-white text-[14px] font-medium disabled:opacity-60">Aceptar</button>}
                     <button onClick={() => abrirUnidad(x)} className={`px-3 py-2 rounded-md text-[14px] font-medium ${e === "falta" ? "bg-emerald-700 text-white" : "border border-emerald-600 text-emerald-800 bg-white"}`}>{e === "aceptado" ? "Cambiar la unidad" : p.estado === "aceptado" ? "Cargar la unidad" : "Aceptar y cargar la unidad"}</button>
@@ -454,7 +457,7 @@ function MisPedidos({ profile }) {
                   </div>
                 )}
                 {cerrado && <button onClick={() => setVer(ver === p.id ? null : p.id)} className={e === "en_viaje" ? "px-3 py-2 rounded-md border border-indigo-600 text-indigo-800 text-[14px] font-medium" : "px-1 text-[13px] text-sky-700 underline"}>{ver === p.id ? "Ocultar recorrido" : e === "en_viaje" ? "Recorrido · marcar paradas" : "Ver recorrido"}</button>}
-                {ver === p.id && (() => { const sg = p.estado === "aceptado" && tieneUnidad(p, o) ? segDe(x, !p.entrega_at) : null; return pi ? <RecorridoInterno pi={{ ...pi, transporte: x.transporte }} onCerrar={() => setVer(null)} seguimiento={sg} extra /> : <PedidoUnidad orden={o} lineas={x.lineas} plantas={plantasD} soloLectura onCerrar={() => setVer(null)} seguimiento={sg} />; })()}
+                {ver === p.id && (() => { const sg = !sv && p.estado === "aceptado" && tieneUnidad(p, o) ? segDe(x, !p.entrega_at) : null; return pi ? <RecorridoInterno pi={{ ...pi, transporte: x.transporte }} onCerrar={() => setVer(null)} seguimiento={sg} extra /> : <PedidoUnidad orden={o} lineas={x.lineas} plantas={plantasD} soloLectura onCerrar={() => setVer(null)} seguimiento={sg} />; })()}
                 </div>
                 )}
               </div>
