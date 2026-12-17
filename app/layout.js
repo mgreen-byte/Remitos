@@ -3,7 +3,12 @@ import "./globals.css";
 export const metadata = {
   title: "Despacho y Stock",
   description: "Remitos, stock y traslados",
+  applicationName: "Despacho y Stock",
+  appleWebApp: { capable: true, title: "Despacho y Stock", statusBarStyle: "default" },
 };
+
+// Color de la barra del sistema en el celular (app instalada)
+export const viewport = { themeColor: "#009D57" };
 
 export default function RootLayout({ children }) {
   return (
