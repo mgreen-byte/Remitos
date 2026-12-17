@@ -143,7 +143,9 @@ function Formulario({ profile }) {
     if (!editId && borradorConDatos(extra)) {
       setGuardando(true);
       try {
-        const { data: lst } = await supabase.rpc("pedidos_internos_lista", { p_desde: f.fecha_carga || "2000-01-01" });
+        // La lista filtra por fecha de CREACIÓN (no de carga): se busca entre lo creado desde ayer.
+        const ayer = new Date(Date.now() - 2 * 864e5).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+        const { data: lst } = await supabase.rpc("pedidos_internos_lista", { p_desde: ayer });
         const nuevos = new Set((data || []).map(String));
         const ids = (lst || []).filter((y) => nuevos.has(String(y.numero)) || nuevos.has(String(y.id))).map((y) => y.id);
         if (!ids.length) throw new Error("no encontré el pedido creado");
