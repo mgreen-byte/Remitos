@@ -30,7 +30,8 @@ function estadoMov(x) {
     if (x.interno_estado === "cancelado") return "cancelado";
     if (x.interno_estado === "pendiente") return "por_confirmar";
   } else {
-    if (x.retira_cliente) return "retira";
+    // Retira el cliente: la orden se cierra sola cuando está todo remitido (migration_132)
+    if (x.retira_cliente) return x.orden_estado === "cerrada" ? "retirada" : x.remitos?.length ? "retira_parcial" : "retira";
     if (x.desestimado && !pu) return "desestimado";
   }
   if (pu?.entrega_at) return "finalizado";
@@ -52,12 +53,14 @@ const ESTADO = {
   despachada: ["Despachada (orden cerrada)", "bg-stone-200 text-stone-700"],
   finalizado: ["Finalizado", "bg-stone-200 text-stone-700"],
   retira: ["Retira el cliente", "bg-stone-100 text-stone-600"],
+  retira_parcial: ["Retira el cliente (con remitos, falta saldo)", "bg-emerald-50 text-emerald-800"],
+  retirada: ["Retirado por el cliente", "bg-stone-200 text-stone-700"],
   desestimado: ["Desestimado", "bg-stone-100 text-stone-500"],
   suelto: ["Remito suelto", "bg-stone-100 text-stone-600"],
   cancelado: ["Cancelado", "bg-stone-100 text-stone-500"],
 };
 // Estado como en la planilla: Solicitado / Finalizado / Cancelado
-const estadoPlanilla = (e) => (["finalizado", "despachada", "suelto"].includes(e) ? "Finalizado" : ["cancelado", "desestimado"].includes(e) ? "Cancelado" : "Solicitado");
+const estadoPlanilla = (e) => (["finalizado", "despachada", "suelto", "retirada"].includes(e) ? "Finalizado" : ["cancelado", "desestimado"].includes(e) ? "Cancelado" : "Solicitado");
 const hoy = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
 const cargaTxt = (x) => (x.k === "i"
   ? [x.carga?.tipo, x.carga?.kg ? `${fmtNum(x.carga.kg)} kg` : "", x.carga?.bolsas ? `${fmtNum(x.carga.bolsas)} bolsas` : "", x.carga?.pallets ? `${fmtNum(x.carga.pallets)} pallets` : ""].filter(Boolean).join(" · ")
