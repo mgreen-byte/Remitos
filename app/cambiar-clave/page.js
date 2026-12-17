@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabaseClient";
+import { supabase, VER_COMO } from "@/lib/supabaseClient";
 import { apiUsuarios, inicioDe } from "@/lib/usuarios";
 
 // Cambiar la propia clave. Si el administrador le puso una clave temporal,
@@ -26,6 +26,7 @@ export default function CambiarClavePage() {
   }, [router]);
 
   if (!ses) return <div className="p-8 text-stone-400 text-sm">Cargando…</div>;
+  if (VER_COMO) return <div className="p-8 text-sm text-stone-600 max-w-md">Estás en &quot;Ver como&quot;: desde acá no se puede cambiar la clave del usuario. Para darle una clave nueva usá Administración → Usuarios → Nueva clave.</div>;
   const obligado = !!ses.user.app_metadata?.debe_cambiar_clave;
 
   const irAlInicio = async () => {

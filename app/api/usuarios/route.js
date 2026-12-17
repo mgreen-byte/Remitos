@@ -1,7 +1,9 @@
 // Alta de usuarios y claves. Usa la clave de servicio de Supabase (variable secreta
 // SUPABASE_SERVICE_ROLE_KEY en Vercel), que nunca llega al navegador.
 //  - mi_clave: cualquier usuario cambia su propia clave.
-//  - lista / crear / clave: solo Administrador.
+//  - lista / crear / clave / ver_como: solo Administrador.
+//  - ver_como: abre una sesión del usuario elegido para mirar la plataforma como él (solo lectura en la base,
+//    vence a la hora, queda registrada en ver_como_sesiones). ver_como_fin la cierra.
 // Cuando el admin crea un usuario o le pone una clave nueva, el usuario queda marcado
 // (app_metadata.debe_cambiar_clave) y tiene que elegir la suya al entrar.
 import { createClient } from "@supabase/supabase-js";
@@ -37,6 +39,17 @@ export async function POST(req) {
   const { data: u, error: eu } = await adm.auth.getUser(token);
   if (eu || !u?.user) return err("La sesión venció. Volvé a ingresar.", 401);
   const yo = u.user;
+  // Sesión "Ver como": no puede hacer nada acá salvo cerrarse (ni cambiar la clave del usuario)
+  let sesionId = null;
+  try { sesionId = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).session_id || null; } catch {}
+  const { data: vc } = sesionId ? await adm.from("ver_como_sesiones").select("id").eq("session_id", sesionId).maybeSingle() : { data: null };
+  if (vc) {
+    if (body.accion === "ver_como_fin") {
+      await adm.from("ver_como_sesiones").update({ cerrado_at: new Date().toISOString() }).eq("id", vc.id);
+      return Response.json({ ok: true });
+    }
+    return err("Estás en \"Ver como\": es solo para mirar, no se puede modificar nada.", 403);
+  }
   // Cliente con la sesión del que pide: lee/escribe perfiles con sus permisos normales
   const comoYo = createClient(URL_SB, ANON, { ...sinSesion, global: { headers: { Authorization: `Bearer ${token}` } } });
 
@@ -100,6 +113,35 @@ export async function POST(req) {
     const { error } = await adm.auth.admin.updateUserById(body.id, { password: body.clave, app_metadata: { ...(x.user.app_metadata || {}), debe_cambiar_clave: true } });
     if (error) return err(traducir(error));
     return Response.json({ ok: true });
+  }
+
+  if (body.accion === "ver_como") {
+    if (!body.id) return err("Falta el usuario.");
+    if (body.id === yo.id) return err("Ese sos vos.");
+    const { data: x, error: ex } = await adm.auth.admin.getUserById(body.id);
+    if (ex || !x?.user?.email) return err("No encuentro el usuario.");
+    const { data: pf } = await adm.from("profiles").select("nombre").eq("id", body.id).maybeSingle();
+    const { data: yoPf } = await adm.from("profiles").select("nombre").eq("id", yo.id).maybeSingle();
+    // Enlace de ingreso generado por el servidor (no se manda ningún correo) y canjeado acá mismo
+    const { data: lk, error: el } = await adm.auth.admin.generateLink({ type: "magiclink", email: x.user.email });
+    if (el || !lk?.properties?.hashed_token) return err(traducir(el) || "No se pudo abrir la sesión.", 500);
+    const cli = createClient(URL_SB, ANON, sinSesion);
+    const { data: ses, error: ev } = await cli.auth.verifyOtp({ token_hash: lk.properties.hashed_token, type: "magiclink" });
+    if (ev || !ses?.session) return err(traducir(ev) || "No se pudo abrir la sesión.", 500);
+    let sid = null;
+    try { sid = JSON.parse(Buffer.from(ses.session.access_token.split(".")[1], "base64url").toString()).session_id; } catch {}
+    if (!sid) { await cli.auth.signOut().catch(() => {}); return err("No se pudo abrir la sesión.", 500); }
+    const hasta = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const { error: ei } = await adm.from("ver_como_sesiones").insert({
+      admin_id: yo.id, admin_nombre: yoPf?.nombre || yo.email, usuario_id: body.id, usuario_nombre: pf?.nombre || x.user.email,
+      session_id: sid, ingreso_previo: x.user.last_sign_in_at || null, hasta,
+    });
+    if (ei) {
+      // Sin registro no hay candado de solo lectura: se cierra la sesión y no se entrega
+      await cli.auth.signOut().catch(() => {});
+      return err(/ver_como_sesiones/.test(ei.message || "") ? "Falta correr la migration_128 en Supabase." : traducir(ei), 500);
+    }
+    return Response.json({ ok: true, access_token: ses.session.access_token, refresh_token: ses.session.refresh_token, nombre: pf?.nombre || x.user.email, email: x.user.email, hasta });
   }
 
   return err("Acción desconocida.");

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { urlBase } from "@/lib/util";
 import { apiUsuarios, claveTemporal } from "@/lib/usuarios";
+import VisorUsuario, { abrirVerComo } from "@/components/VisorUsuario";
 
 const fmtIngreso = (t) => (t ? new Date(t).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nunca");
 
@@ -17,6 +18,7 @@ export default function UsuariosAcceso({ onCreado }) {
   const [fila, setFila] = useState(null); // { id, clave }
   const [hecho, setHecho] = useState(null); // { quien, email, clave, nuevo }
   const [ocupado, setOcupado] = useState(false);
+  const [visor, setVisor] = useState(null); // usuario que se está revisando
 
   const cargar = async () => {
     setError("");
@@ -66,7 +68,7 @@ export default function UsuariosAcceso({ onCreado }) {
     <div className="bg-white rounded-lg border border-stone-200 shadow-sm">
       <div className="flex flex-wrap items-center gap-2 px-4 py-3">
         <button onClick={() => setAbierto(!abierto)} className="font-semibold text-stone-700 text-sm flex items-center gap-2">
-          <span className="text-stone-400">{abierto ? "▾" : "▸"}</span> Acceso: crear usuarios y claves
+          <span className="text-stone-400">{abierto ? "▾" : "▸"}</span> Acceso: usuarios, claves y visor
         </button>
         <span className="text-xs text-stone-400">Solo Administrador</span>
         {abierto && (
@@ -101,6 +103,8 @@ export default function UsuariosAcceso({ onCreado }) {
               <div className="basis-full text-xs text-stone-500">Se crea como Despacho de planta, sin planta. Después le asignás rol, planta y permisos abajo.</div>
             </form>
           )}
+
+          {visor && <VisorUsuario usuario={visor} onCerrar={() => setVisor(null)} />}
 
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nombre o correo…" className={`${inp} w-72`} />
 
@@ -138,7 +142,11 @@ export default function UsuariosAcceso({ onCreado }) {
                             <button onClick={() => setFila(null)} className="px-1 text-xs text-stone-500">✕</button>
                           </span>
                         ) : (
-                          <button onClick={() => { setFila({ id: u.id, clave: claveTemporal() }); setHecho(null); }} className="px-2 py-1 text-xs border border-stone-300 rounded text-stone-700 hover:bg-stone-50">Nueva clave</button>
+                          <span className="inline-flex gap-1">
+                            <button onClick={() => { setFila({ id: u.id, clave: claveTemporal() }); setHecho(null); }} className="px-2 py-1 text-xs border border-stone-300 rounded text-stone-700 hover:bg-stone-50">Nueva clave</button>
+                            <button onClick={() => { setVisor(u); window.scrollTo({ top: 0, behavior: "smooth" }); }} title="Ficha del usuario y ¿por qué no ve algo?" className="px-2 py-1 text-xs border border-sky-300 rounded text-sky-800 hover:bg-sky-50">Revisar</button>
+                            <button onClick={() => { setError(""); abrirVerComo(u, setError); }} title="Abre la plataforma como la ve este usuario, en otra pestaña y solo para mirar" className="px-2 py-1 text-xs border border-fuchsia-300 rounded text-fuchsia-800 hover:bg-fuchsia-50">👁 Ver como</button>
+                          </span>
                         )}
                       </td>
                     </tr>

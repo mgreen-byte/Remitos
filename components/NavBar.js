@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabaseClient";
+import { supabase, VER_COMO, verComoInfo } from "@/lib/supabaseClient";
+import { apiUsuarios } from "@/lib/usuarios";
 import { PEDIDOS_DESDE } from "@/lib/pedidosPortal";
 import { ultimoCambioInterno } from "@/lib/pedidosInternos";
 import { RUBROS, useRubro } from "@/lib/rubro";
 import { INSTRUCTIVO_DE_ROL, ayudaVista, marcarAyudaVista } from "@/lib/instructivos";
 import { observarTablas } from "@/lib/tablaMovil";
+import { menuDe } from "@/lib/menu";
 
 const ICONOS = {
   inicio: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10",
@@ -39,6 +41,15 @@ function Icono({ d }) {
       <path d={d} />
     </svg>
   );
+}
+
+// "Ver como": cierra la sesión del usuario en esta pestaña (no toca la del administrador) y la cierra.
+async function salirVerComo() {
+  try { await apiUsuarios("ver_como_fin"); } catch {}
+  try { await supabase.auth.signOut({ scope: "local" }); } catch {}
+  try { window.sessionStorage.removeItem("verComo"); window.sessionStorage.removeItem("verComoInfo"); } catch {}
+  window.close();
+  window.location.replace("/ver-como?fin=1");
 }
 
 // Marco de la plataforma: menú lateral + contenido.
@@ -159,27 +170,7 @@ export default function NavBar({ profile, children }) {
   }, [profile, pathname]);
 
   const rol = profile?.rol;
-  const items = rol === "transportista" ? [["/mis-pedidos", "Mis pedidos", "pedidos"], ["/mis-choferes", "Mis choferes", "choferes"]] : rol === "solicitante" ? [["/solicitudes", "Mis pedidos", "pedidos"], ["/pedido-interno", "Nuevo pedido", "generar"], ["/calculadora", "Calculadora de fletes", "calculadora"]] : [
-    ...(rol === "admin" || rol === "consulta" || rol === "logistica" ? [["/inicio", "Inicio", "inicio"]] : []),
-    ...(rol !== "consulta" && rol !== "logistica" ? [["/generar", "Nuevo remito", "generar"]] : []),
-    ["/ordenes", "Órdenes de carga", "ordenes"],
-    ...(rol === "admin" || rol === "logistica" ? [["/pedidos", "Pedidos de unidad", "pedidos"]] : []),
-    ...(rol === "admin" || rol === "consulta" || rol === "logistica" ? [["/despachos", "Despachos", "despachos"], ["/movimientos", "Movimientos", "historial"]] : []),
-    ...(rol === "admin" ? [["/graneles", "Graneles", "graneles"]] : []),
-    ...(rol === "admin" || rol === "logistica" ? [["/calculadora", "Calculadora de fletes", "calculadora"]] : []),
-    ["/stock", "Stock", "stock"],
-    ...(rol === "admin" || rol === "logistica" || rol === "consulta" ? [["/intermedio", "Stock intermedio", "stock"]] : []),
-    ...(rol === "admin" || rol === "logistica" || rol === "consulta" ? [["/calidad", "Calidad", "calidad"]] : []),
-    ["/traslados", "Traslados", "traslados"],
-    ...(profile?.consultaPlanta ? [] : [["/talonarios", "Talonarios", "talonarios"]]),
-    ["/conformes", "Conformes", "conformes"],
-    ["/historial", "Historial", "historial"],
-    ...(profile?.consultaPlanta ? [] : [["/cot", "COT", "cot"]]),
-    // Los maestros de transportes y choferes: admin (edita) (consulta no los ve).
-    ...(rol === "admin" ? [["/transportes", "Transportes", "transportes"], ["/choferes", "Choferes", "choferes"]] : []),
-    ...(rol === "admin" ? [["/reportes", "Reportes", "reportes"]] : []),
-    ...(rol === "admin" || rol === "logistica" ? [["/admin", "Administración", "admin"]] : []),
-  ];
+  const items = menuDe(profile);
   // Sugerencias: para todos los usuarios, al final del menú (lleva la pantalla desde donde se abrió).
   const hrefDe = (href) => (href === "/sugerencias" && pathname !== "/sugerencias" ? `/sugerencias?desde=${encodeURIComponent(pathname || "")}` : href);
   if (rol) items.push(["/ayuda", "Instructivo", "ayuda"], ["/sugerencias", "Sugerencias", "sugerencias"]);
@@ -235,9 +226,19 @@ export default function NavBar({ profile, children }) {
   const rolTxt = profile?.rol === "consulta" ? "Solo vista" : profile?.rol === "logistica" ? "Logística" : profile?.planta ? profile.planta.nombre : profile?.rol === "admin" ? "Administrador" : "Sin planta";
 
   const logout = async () => {
+    if (VER_COMO) return salirVerComo();
     await supabase.auth.signOut();
     router.replace("/login");
   };
+
+  const vc = VER_COMO ? verComoInfo() : null;
+  const bandaVerComo = VER_COMO && (
+    <div className="no-print sticky top-0 z-50 bg-fuchsia-700 text-white text-[13px] px-3 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span>👁 Estás viendo como <b>{vc?.nombre || profile?.nombre || "otro usuario"}</b>{vc?.email ? ` (${vc.email})` : ""} · <b>solo lectura</b>{vc?.hasta ? ` · hasta las ${new Date(vc.hasta).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}` : ""}</span>
+      <span className="opacity-80 hidden sm:inline">Lo que no deje guardar acá, al usuario sí lo deja.</span>
+      <button onClick={salirVerComo} className="ml-auto px-2.5 py-0.5 rounded bg-white text-fuchsia-800 font-medium">Salir</button>
+    </div>
+  );
 
   return (
     <div className="print-reset min-h-screen md:flex bg-stone-100">
@@ -315,7 +316,7 @@ export default function NavBar({ profile, children }) {
             <button onClick={logout} className="text-emerald-300 hover:text-white text-[12.5px]">
               Cerrar sesión
             </button>
-            <Link href="/cambiar-clave" className="text-stone-400 hover:text-white text-[12.5px]">Cambiar contraseña</Link>
+            {!VER_COMO && <Link href="/cambiar-clave" className="text-stone-400 hover:text-white text-[12.5px]">Cambiar contraseña</Link>}
           </div>
         </div>
         {menu && (
@@ -346,13 +347,13 @@ export default function NavBar({ profile, children }) {
                   </div>
                 ))}
               </nav>
-              <Link href="/cambiar-clave" className="mx-4 mt-4 px-4 py-3 rounded-md border border-ink-700 text-stone-300 text-[15px]">Cambiar contraseña</Link>
+              {!VER_COMO && <Link href="/cambiar-clave" className="mx-4 mt-4 px-4 py-3 rounded-md border border-ink-700 text-stone-300 text-[15px]">Cambiar contraseña</Link>}
               <button onClick={logout} className="m-4 text-left px-4 py-3 rounded-md border border-ink-700 text-emerald-300 text-[15px]">Cerrar sesión</button>
             </div>
           </div>
         )}
       </aside>
-      <main className="print-reset flex-1 min-w-0">{franjaPlanta}
+      <main className="print-reset flex-1 min-w-0">{bandaVerComo}{franjaPlanta}
         {primeraVez && (
           <div className="no-print mx-3 md:mx-6 mt-3 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 flex flex-wrap items-center gap-3 text-[14px]">
             <span className="text-[20px]" aria-hidden>📘</span>

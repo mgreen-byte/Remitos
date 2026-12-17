@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabaseClient";
+import { supabase, VER_COMO } from "@/lib/supabaseClient";
 
 // Protege una página: exige sesión y (opcionalmente) rol admin.
 // Entrega `profile` con la planta asignada (profile.planta).
@@ -21,7 +21,7 @@ export default function AuthGuard({ children, adminOnly, roles }) {
         return;
       }
       // Clave temporal puesta por el administrador: primero tiene que elegir la suya
-      if (session.user.app_metadata?.debe_cambiar_clave) {
+      if (session.user.app_metadata?.debe_cambiar_clave && !VER_COMO) {
         router.replace("/cambiar-clave");
         return;
       }
