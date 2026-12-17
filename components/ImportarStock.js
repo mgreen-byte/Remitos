@@ -52,6 +52,11 @@ export default function ImportarStock({ profile, plantas, productos, onClose, on
   const [pickPlanta, setPickPlanta] = useState({}); // textoPlanta -> id
   const [pickProd, setPickProd] = useState({}); // clave variedad|peso -> id | "__crear__"
   const [aplicar, setAplicar] = useState({}); // n -> true (aplicar diferencia)
+  // "inicial": el número es el stock inicial del lote (como siempre). "devolucion": el número son unidades que
+  // ENTRAN y se suman completas al stock actual (migration_134).
+  const [modo, setModo] = useState("inicial");
+  const [nota, setNota] = useState("");
+  const dev = modo === "devolucion";
 
   const prodsActivos = productos.filter((p) => p.activo !== false);
 
@@ -178,15 +183,16 @@ export default function ImportarStock({ profile, plantas, productos, onClose, on
     const ex = planta && prod ? existentes[`${planta.id}|${prod.id}|${f.lote}`] : null;
     const base = ex ? (ex.inicial ?? ex.stock) : null;
     let accion = "nuevo";
-    if (ex) accion = base === f.cantidad ? "igual" : aplicar[f.n] ? "ajustar" : "omitir";
+    if (dev) accion = ex ? "sumar" : "nuevo";
+    else if (ex) accion = base === f.cantidad ? "igual" : aplicar[f.n] ? "ajustar" : "omitir";
     return { ...f, err, planta, prod, crear, cs, ex, base, accion, esMaiz };
   });
 
   const ok = filas.filter((f) => !f.err.length);
   const malas = filas.filter((f) => f.err.length);
-  const aCargar = ok.filter((f) => f.accion === "nuevo" || f.accion === "ajustar");
-  const totalU = aCargar.filter((f) => f.accion === "nuevo").reduce((a, f) => a + f.cantidad, 0);
-  const totalKg = aCargar.filter((f) => f.accion === "nuevo").reduce((a, f) => a + f.cantidad * Number((f.esMaiz ? f.peso : f.prod?.kg_por_unidad) || f.peso || 0), 0);
+  const aCargar = ok.filter((f) => f.accion === "nuevo" || f.accion === "ajustar" || f.accion === "sumar");
+  const totalU = aCargar.filter((f) => f.accion === "nuevo" || f.accion === "sumar").reduce((a, f) => a + f.cantidad, 0);
+  const totalKg = aCargar.filter((f) => f.accion === "nuevo" || f.accion === "sumar").reduce((a, f) => a + f.cantidad * Number((f.esMaiz ? f.peso : f.prod?.kg_por_unidad) || f.peso || 0), 0);
   const conDif = ok.filter((f) => f.accion === "omitir" || f.accion === "ajustar");
   const sinReconocer = [...new Map(filas.filter((f) => f.cs.length !== 1).map((f) => [prodKey(f), f])).values()];
   const crearTodas = () => {
@@ -224,6 +230,25 @@ export default function ImportarStock({ profile, plantas, productos, onClose, on
         }
       }
       // 2) alta / ajuste de lotes (todo junto) y registro de los prefijos
+      if (dev) {
+        const filasDev = aCargar.map((f) => ({ planta_id: f.planta.id, producto_id: (f.prod || creados[prodKey(f)]).id, lote: f.lote, cantidad: f.cantidad, categoria: f.categoria || null, prefijo: f.prefijos[0] || null }));
+        const extraDev = [...new Set(ok.flatMap((f) => f.prefijos))].map((pf) => ({ prefijo: pf }));
+        const { data: dd, error: ed } = await supabase.rpc("cargar_devolucion", { p_filas: [...filasDev, ...extraDev], p_nota: nota.trim() || null });
+        if (ed) throw (/cargar_devolucion/.test(ed.message || "") ? new Error("Falta correr la migration_134 en Supabase.") : ed);
+        const filasCalD = aCargar.filter((f) => f.accion === "nuevo" && (f.calidad || f.esMaiz)).map((f) => ({
+          producto_id: (f.prod || creados[prodKey(f)]).id, lote: f.lote, estado: f.calidad || null, kg: f.esMaiz ? f.peso : null,
+          calibre: f.esMaiz ? f.calibre || (f.lote.includes("-") ? f.lote.split("-")[0].trim() : "") || null : null,
+        }));
+        if (filasCalD.length) {
+          const { error: eCal } = await supabase.rpc("calidad_masiva", { p_filas: filasCalD });
+          if (eCal) throw new Error(`La devolución se cargó, pero no se pudo guardar la calidad / peso / calibre de los lotes nuevos: ${friendlyError(eCal)}`);
+        }
+        setResultado(`Listo: devolución cargada. ${fmtNum(dd?.unidades ?? totalU)} unidades (${fmtNum(totalKg)} kg) en ${dd?.sumados ?? 0} lote(s) existente(s) y ${dd?.nuevos ?? 0} lote(s) nuevo(s).`);
+        setGrupos(null);
+        onDone?.();
+        setGuardando(false);
+        return;
+      }
       const filasRpc = aCargar.map((f) => ({
         planta_id: f.planta.id,
         producto_id: (f.prod || creados[prodKey(f)]).id,
@@ -272,9 +297,16 @@ export default function ImportarStock({ profile, plantas, productos, onClose, on
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <div className="font-semibold text-stone-900">Cargar stock desde el reporte (Excel)</div>
+          <div className="flex gap-1.5 my-2 text-[13px]">
+            <button type="button" onClick={() => setModo("inicial")} className={`px-3 py-1.5 rounded-md border ${!dev ? "bg-emerald-700 text-white border-emerald-700" : "bg-white text-stone-700 border-stone-300"}`}>Stock inicial</button>
+            <button type="button" onClick={() => setModo("devolucion")} className={`px-3 py-1.5 rounded-md border ${dev ? "bg-emerald-700 text-white border-emerald-700" : "bg-white text-stone-700 border-stone-300"}`}>Devolución / ingreso</button>
+          </div>
           <p className="text-[13px] text-stone-500 max-w-xl">
-            Subí el reporte tal cual. Cada lote se da de alta con su stock inicial en la planta indicada, y los prefijos de precinto se agregan a la lista. Antes de guardar vas a ver qué va a pasar con cada fila.
+            {dev
+              ? "Cada renglón SUMA su cantidad completa al stock actual del lote en la planta indicada (si el lote no existe ahí, se da de alta). Queda como ingreso con motivo \"Devolución\". El stock inicial no se toca. Antes de guardar vas a ver cómo queda cada lote."
+              : "Subí el reporte tal cual. Cada lote se da de alta con su stock inicial en la planta indicada, y los prefijos de precinto se agregan a la lista. Antes de guardar vas a ver qué va a pasar con cada fila."}
           </p>
+          {dev && <input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Nota para el motivo (opcional): cliente, N° de remito, etc." className="mt-1 w-full max-w-xl border border-stone-300 rounded-md px-2.5 py-1.5 text-[13px]" />}
         </div>
         <div className="flex gap-2">
           <button onClick={descargarPlantilla} className="btn-secundario">Descargar plantilla</button>
@@ -290,7 +322,11 @@ export default function ImportarStock({ profile, plantas, productos, onClose, on
       {grupos && (
         <div className="space-y-3">
           <div className="text-[13px] flex gap-x-4 gap-y-1 flex-wrap">
-            <span className="text-emerald-800"><b>{filas.filter((f) => f.accion === "nuevo" && !f.err.length).length}</b> lote(s) nuevo(s) · {fmtNum(totalU)} unidades · {fmtNum(totalKg)} kg</span>
+            {dev ? (
+              <span className="text-emerald-800"><b>{ok.filter((f) => f.accion === "sumar").length}</b> lote(s) existente(s) + <b>{ok.filter((f) => f.accion === "nuevo").length}</b> nuevo(s) · entran {fmtNum(totalU)} unidades · {fmtNum(totalKg)} kg</span>
+            ) : (
+              <span className="text-emerald-800"><b>{filas.filter((f) => f.accion === "nuevo" && !f.err.length).length}</b> lote(s) nuevo(s) · {fmtNum(totalU)} unidades · {fmtNum(totalKg)} kg</span>
+            )}
             <span className="text-stone-500"><b>{ok.filter((f) => f.accion === "igual").length}</b> sin cambios</span>
             {conDif.length > 0 && <span className="text-amber-700"><b>{conDif.length}</b> con diferencia (ver abajo)</span>}
             {malas.length > 0 && <span className="text-red-700"><b>{malas.length}</b> con problemas</span>}
@@ -323,7 +359,7 @@ export default function ImportarStock({ profile, plantas, productos, onClose, on
                   <th className="text-left p-2">Lote</th>
                   <th className="text-left p-2">Prefijo</th>
                   <th className="text-left p-2">Calidad</th>
-                  <th className="text-right p-2">Stock reporte</th>
+                  <th className="text-right p-2">{dev ? "Entra" : "Stock reporte"}</th>
                   <th className="text-left p-2">Qué pasa</th>
                 </tr>
               </thead>
@@ -351,7 +387,8 @@ export default function ImportarStock({ profile, plantas, productos, onClose, on
                     <td className="p-2 text-right">{fmtNum(f.cantidad)}</td>
                     <td className="p-2">
                       {f.err.length ? <span className="text-red-700">{f.err.join("; ")}</span>
-                        : f.accion === "nuevo" ? <span className="text-emerald-700">lote nuevo{f.crear ? " (se crea el producto)" : ""}</span>
+                        : f.accion === "sumar" ? <span className="text-emerald-700">suma +{fmtNum(f.cantidad)} · stock actual {fmtNum(f.ex.stock)} → queda {fmtNum(f.ex.stock + f.cantidad)}</span>
+                        : f.accion === "nuevo" ? <span className="text-emerald-700">lote nuevo{dev ? ` en esta planta: entra con ${fmtNum(f.cantidad)}` : ""}{f.crear ? " (se crea el producto)" : ""}</span>
                         : f.accion === "igual" ? <span className="text-stone-400">ya cargado, sin cambios</span>
                         : (
                           <label className="text-amber-700 flex items-start gap-1.5">
@@ -376,7 +413,7 @@ export default function ImportarStock({ profile, plantas, productos, onClose, on
             </div>
           )}
           <button disabled={guardando || (!aCargar.length && !prefijosNuevos.length) || aCargar.length > 2000 || (malas.length > 0 && !omitir)} onClick={guardar} className="btn-primario">
-            {guardando ? "Cargando…" : `Confirmar carga (${aCargar.length} lote${aCargar.length === 1 ? "" : "s"})`}
+            {guardando ? "Cargando…" : dev ? `Confirmar devolución (${aCargar.length} lote${aCargar.length === 1 ? "" : "s"} · ${fmtNum(totalU)} unidades)` : `Confirmar carga (${aCargar.length} lote${aCargar.length === 1 ? "" : "s"})`}
           </button>
           {malas.length > 0 && !omitir && <div className="text-xs text-stone-400">Resolvé los problemas (elegí planta/producto) o tildá la opción de omitir las filas con problemas.</div>}
         </div>
