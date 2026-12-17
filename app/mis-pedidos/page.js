@@ -267,7 +267,8 @@ function MisPedidos({ profile }) {
         <header>
           <div className="flex items-center gap-2">
             <h1 className="text-[20px] sm:text-[22px] font-semibold text-stone-900">Mis pedidos de unidad</h1>
-            {lista.length > 0 && <button type="button" onClick={exportar} className="ml-auto px-3 py-1.5 rounded-md border border-emerald-700 text-emerald-800 text-[13px] bg-white">Exportar Excel</button>}
+            <a href="/mis-viajes" className="ml-auto px-3 py-1.5 rounded-md border border-stone-300 text-stone-700 text-[13px] bg-white">Historial de viajes</a>
+            {lista.length > 0 && <button type="button" onClick={exportar} className="px-3 py-1.5 rounded-md border border-emerald-700 text-emerald-800 text-[13px] bg-white">Exportar Excel</button>}
           </div>
           <details className="text-stone-500 text-[13px] mt-0.5"><summary className="cursor-pointer select-none">¿Cómo funciona?</summary><p className="mt-1">Tocá cada viaje para ver el detalle. Revisá el recorrido y la carga, y <b>aceptá</b> o <b>rechazá</b> (con motivo). El chofer, las patentes y el tipo de equipo los podés cargar al aceptar o más tarde.</p></details>
         </header>
@@ -279,7 +280,7 @@ function MisPedidos({ profile }) {
                 ["falta", "Falta la unidad", "Cargá chofer y patentes", "border-lime-300 bg-lime-50 text-lime-900"],
                 ["aceptado", "Programados", "Con unidad · marcá “Salí”", "border-emerald-300 bg-emerald-50 text-emerald-900"],
                 ["en_viaje", "En viaje", "Marcá “Entregué”", "border-indigo-300 bg-indigo-50 text-indigo-900"],
-                ["finalizado", "Entregados", "Últimos 7 días", "border-stone-300 bg-white text-stone-700"],
+                ["finalizado", "Entregados", "Últimos 7 días (los anteriores, en Historial de viajes)", "border-stone-300 bg-white text-stone-700"],
                 ["rechazado", "Rechazados", "Por vos", "border-stone-300 bg-white text-stone-700"],
               ].map(([k, t, sub, cls]) => (
                 <button key={k} onClick={() => setFiltro(filtro === k ? null : k)} title={sub} className={`text-left rounded-lg border px-2.5 py-2 ${cls} ${filtro === k ? "ring-2 ring-offset-1 ring-stone-700" : ""}`}>
