@@ -111,7 +111,10 @@ function Formulario({ profile }) {
 
   const guardar = async () => {
     setError("");
-    const eR = repartoOk(f.departamentos, "Departamento") || repartoOk(f.clases, "Clase");
+    // Admin puede dejar Departamento / Clase vacíos: los completa el área después (migration_127)
+    const vacio = (arr) => !arr.some((x) => x.id);
+    const eR = (profile.rol === "admin" && vacio(f.departamentos) ? null : repartoOk(f.departamentos, "Departamento"))
+      || (profile.rol === "admin" && vacio(f.clases) ? null : repartoOk(f.clases, "Clase"));
     if (eR) return setError(eR);
     // Ubicaciones cambiadas en los lugares: se guardan primero (quedan para los próximos pedidos)
     for (const pt of [carga, ...paradas, descarga]) {
@@ -226,7 +229,7 @@ function Formulario({ profile }) {
     const tot = arr.reduce((a, x) => a + (Number(numAR(x.pct)) || 0), 0);
     return (
       <div className="space-y-1.5">
-        <label className={lab}>{titulo} *{varios && <span className={`ml-2 font-normal ${Math.abs(tot - 100) > 0.01 ? "text-red-700" : "text-emerald-700"}`}>suma {String(Math.round(tot * 100) / 100).replace(".", ",")} %</span>}</label>
+        <label className={lab}>{titulo} {profile.rol === "admin" ? <span className="font-normal text-stone-400">(si lo dejás vacío, lo completa el área)</span> : "*"}{varios && <span className={`ml-2 font-normal ${Math.abs(tot - 100) > 0.01 ? "text-red-700" : "text-emerald-700"}`}>suma {String(Math.round(tot * 100) / 100).replace(".", ",")} %</span>}</label>
         {arr.map((x, i) => (
           <div key={i} className="flex gap-1.5 items-center">
             <select value={x.id} onChange={(e) => setArr(arr.map((y, j) => (j === i ? { ...y, id: e.target.value } : y)))} className={inp}>

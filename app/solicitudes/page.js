@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
 import RecorridoInterno from "@/components/RecorridoInterno";
+import CompletarContables, { faltanContables, textoFaltan } from "@/components/CompletarContables";
 import { supabase } from "@/lib/supabaseClient";
 import { fmtFecha, fmtDocChofer, friendlyError } from "@/lib/util";
 import { estadoInterno, ESTADOS_INTERNO, nombrePunto, lugarTexto, cargaTexto, horaTexto, ultimoCambioInterno } from "@/lib/pedidosInternos";
@@ -16,6 +17,7 @@ const GRUPOS = [
   ["curso", "En curso", (e) => !["finalizado", "cancelado"].includes(e)],
   ["finalizado", "Finalizados", (e) => e === "finalizado"],
   ["cancelado", "Cancelados", (e) => e === "cancelado"],
+  ["datos", "Con datos pendientes", (e, x) => faltanContables(x)],
 ];
 
 function Solicitudes({ profile }) {
@@ -26,6 +28,8 @@ function Solicitudes({ profile }) {
   const [ver, setVer] = useState(null);
   const [costos, setCostos] = useState({}); // id -> { subtotal, total, falta }
   const [cancelar, setCancelar] = useState(null); // { id, motivo }
+  const [completar, setCompletar] = useState(null); // id del pedido
+  const [listas, setListas] = useState([]);
   const [visto] = useState(() => { try { return localStorage.getItem("solicitudesVisto") || ""; } catch { return ""; } });
 
   const cargar = useCallback(async () => {
@@ -40,13 +44,16 @@ function Solicitudes({ profile }) {
   }, []);
   useEffect(() => {
     cargar();
+    supabase.from("listas_contables").select("id, lista, nombre").eq("activo", true).order("nombre").then(({ data }) => setListas(data || []));
+    if (new URLSearchParams(window.location.search).get("pendientes")) setGrupo("datos");
     const ok = new URLSearchParams(window.location.search).get("ok");
     if (ok) setMsg({ tipo: "ok", texto: `Pedido guardado: ${ok}. Logística lo va a confirmar y asignar.` });
   }, [cargar]);
 
   const conEstado = useMemo(() => lista.map((x) => ({ x, e: estadoInterno(x) })), [lista]);
-  const visibles = conEstado.filter(({ e }) => GRUPOS.find((g) => g[0] === grupo)[2](e)).sort((a, b) => String(a.x.fecha_carga).localeCompare(String(b.x.fecha_carga)) * (grupo === "curso" ? 1 : -1));
+  const visibles = conEstado.filter(({ x, e }) => GRUPOS.find((g) => g[0] === grupo)[2](e, x)).sort((a, b) => String(a.x.fecha_carga).localeCompare(String(b.x.fecha_carga)) * (grupo === "curso" ? 1 : -1));
   const cuenta = (k) => conEstado.filter(({ e }) => e === k).length;
+  const nPend = conEstado.filter(({ x }) => faltanContables(x)).length;
 
   const confirmarCancelacion = async () => {
     const { error } = await supabase.rpc("cancelar_pedido_interno", { p_id: cancelar.id, p_motivo: cancelar.motivo || "" });
@@ -68,6 +75,12 @@ function Solicitudes({ profile }) {
         </header>
         {msg && <div className={`text-sm rounded p-3 border ${msg.tipo === "error" ? "bg-red-50 border-red-200 text-red-700" : "bg-emerald-50 border-emerald-200 text-emerald-800"}`}>{msg.texto}</div>}
 
+        {nPend > 0 && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 flex flex-wrap items-center gap-2 text-[13.5px] text-amber-900">
+            <span>⚠ Tenés <b>{nPend}</b> pedido{nPend === 1 ? "" : "s"} con <b>Departamento / Clase</b> pendiente{nPend === 1 ? "" : "s"} de completar.</span>
+            {grupo !== "datos" && <button onClick={() => setGrupo("datos")} className="ml-auto px-3 py-1 rounded-md bg-amber-600 text-white text-[13px]">Ver y completar</button>}
+          </div>
+        )}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {[["pendiente", "Por confirmar"], ["confirmado", "Buscando transporte"], ["programado", "Programados"], ["en_ejecucion", "En viaje"]].map(([k, t]) => (
             <div key={k} className="rounded-lg border border-stone-200 bg-white px-3 py-2.5">
@@ -78,9 +91,9 @@ function Solicitudes({ profile }) {
         </div>
 
         <div className="flex gap-1 flex-wrap">
-          {GRUPOS.map(([k, t, f]) => (
-            <button key={k} onClick={() => setGrupo(k)} className={`px-3 py-1.5 rounded text-[13px] border ${grupo === k ? "bg-emerald-700 text-white border-emerald-700" : "bg-white text-stone-600 border-stone-300"}`}>
-              {t} ({conEstado.filter(({ e }) => f(e)).length})
+          {GRUPOS.filter(([k]) => k !== "datos" || nPend > 0).map(([k, t, f]) => (
+            <button key={k} onClick={() => setGrupo(k)} className={`px-3 py-1.5 rounded text-[13px] border ${grupo === k ? (k === "datos" ? "bg-amber-600 text-white border-amber-600" : "bg-emerald-700 text-white border-emerald-700") : k === "datos" ? "bg-amber-50 text-amber-900 border-amber-300" : "bg-white text-stone-600 border-stone-300"}`}>
+              {t} ({conEstado.filter(({ x, e }) => f(e, x)).length})
             </button>
           ))}
         </div>
@@ -97,6 +110,7 @@ function Solicitudes({ profile }) {
                   <span className="font-semibold text-[15px]">{x.numero}</span>
                   <span className={`text-[11px] font-medium rounded px-1.5 py-0.5 ${cls}`}>{et}</span>
                   {nuevo && <span className="text-[11px] font-medium rounded px-1.5 py-0.5 bg-sky-600 text-white">cambió</span>}
+                  {faltanContables(x) && <span className="text-[11px] font-medium rounded px-1.5 py-0.5 bg-amber-100 text-amber-900 border border-amber-300">Pendiente: {textoFaltan(x)}</span>}
                   {x.grupo_total > 1 && <span className="text-[12px] text-stone-500">camión {x.grupo_n} de {x.grupo_total}</span>}
                   <span className="text-[13px] text-stone-700">Carga: <b>{fmtFecha(x.fecha_carga)}{horaTexto(x)}</b></span>
                 </div>
@@ -109,10 +123,12 @@ function Solicitudes({ profile }) {
                 {e !== "cancelado" && ((x.remitos_vinc || []).some((r) => r.estado !== "anulado") || x.remito || x.cpe || x.kg_descargados) && <div className="text-[12.5px] text-stone-600">{[...(x.remitos_vinc || []).filter((r) => r.estado !== "anulado").map((r) => `Remito ${r.numero}`), x.remito && `Remito ${x.remito}`, x.cpe && `CPE ${x.cpe}`, x.kg_descargados && `${x.kg_descargados} kg descargados`].filter(Boolean).join(" · ")}</div>}
                 {e === "cancelado" && <div className="text-[12.5px] text-stone-500">Cancelado por {x.cancelado_por_nombre}: {x.motivo_cancelacion}</div>}
                 <div className="flex flex-wrap gap-2 pt-1">
+                  {faltanContables(x) && completar !== x.id && <button onClick={() => setCompletar(x.id)} className="px-3 py-1.5 rounded-md bg-amber-600 text-white text-[13px] font-medium">Completar Departamento / Clase</button>}
                   {x.editable && <a href={`/pedido-interno?id=${x.id}`} className="px-3 py-1.5 rounded-md border border-stone-300 bg-white text-[13px]">Modificar</a>}
                   {x.editable && <button onClick={() => setCancelar({ id: x.id, motivo: "" })} className="px-3 py-1.5 rounded-md border border-stone-300 bg-white text-[13px] text-red-700">Cancelar pedido</button>}
                   <button onClick={() => setVer(ver === x.id ? null : x.id)} className="px-2 py-1.5 text-[13px] text-sky-700 underline">{ver === x.id ? "Ocultar recorrido" : "Ver recorrido"}</button>
                 </div>
+                {completar === x.id && <CompletarContables x={x} listas={listas} onCancelar={() => setCompletar(null)} onListo={() => { setCompletar(null); setMsg({ tipo: "ok", texto: `Pedido ${x.numero}: datos contables guardados.` }); cargar(); }} />}
                 {cancelar?.id === x.id && (
                   <div className="rounded-md border border-red-200 bg-red-50/50 p-3 space-y-2">
                     <label className="block text-[12px] font-medium text-stone-600">Motivo de la cancelación</label>

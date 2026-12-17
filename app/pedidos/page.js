@@ -1,4 +1,6 @@
 "use client";
+import AvisoPendientesContables from "@/components/AvisoPendientesContables";
+import { faltanContables, textoFaltan } from "@/components/CompletarContables";
 import OpcionesTipoUnidad from "@/components/OpcionesTipoUnidad";
 import { confirmar } from "@/lib/confirmar";
 import { cargarViajes, textoViaje, tituloViaje } from "@/lib/viajes";
@@ -368,6 +370,7 @@ function Pedidos({ profile }) {
       <div className="space-y-2">
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
           <span className="rounded px-1.5 py-0.5 bg-teal-100 text-teal-800 font-medium">Interno · {pi.area || "sin área"}</span>
+          {faltanContables(pi) && <span className="rounded px-1.5 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 font-medium" title="Lo completan los solicitantes del área">Pendiente: {textoFaltan(pi)}</span>}
           {pi.grupo_total > 1 && <span className="text-stone-500">camión {pi.grupo_n} de {pi.grupo_total}</span>}
           <span className="text-stone-600">{pi.tipo_unidad || "unidad a definir"}</span>
           {selTipoMov("i", pi.id)}
@@ -692,6 +695,7 @@ function Pedidos({ profile }) {
           <h1 className="text-[22px] font-semibold text-stone-900">Pedidos de unidad</h1>
           <details className="text-stone-500 text-[13px] mt-0.5"><summary className="cursor-pointer select-none text-stone-500">¿Cómo funciona?</summary><p className="mt-1">Cada orden de carga activa, a clientes o de traslado (cargada desde el {fmtFecha(PEDIDOS_DESDE.slice(0, 10))}) se asigna a un transporte. El transporte la ve en su portal y la acepta o la rechaza; el chofer y las patentes los carga él (cuando los tenga) o Logística. Si retira el cliente, tildalo y sale de los pendientes. Los pedidos internos (de las áreas) primero se confirman y después se asignan igual.</p></details>
         </header>
+        <AvisoPendientesContables internos={internos} />
         <div className="flex flex-wrap gap-1.5 items-center text-[13px]">
           <span className="text-stone-500 mr-1">Tipo:</span>
           {TIPOS.map(([k, t]) => (
