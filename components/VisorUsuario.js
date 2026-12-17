@@ -50,7 +50,7 @@ export default function VisorUsuario({ usuario, onCerrar }) {
   };
 
   const p = diag?.perfil;
-  const menu = p ? menuDe({ rol: p.rol, consultaPlanta: p.rol === "consulta" && !!p.planta_id }).map((m) => m[1]) : [];
+  const menu = p ? menuDe({ rol: p.rol, consultaPlanta: p.rol === "consulta" && !!p.planta_id, departamentos_ver: p.departamentos_ver || [] }).map((m) => m[1]) : [];
   const fila = (t, v) => (
     <div className="flex gap-2 text-[13px]"><span className="w-40 shrink-0 text-stone-500">{t}</span><span className="text-stone-800">{v}</span></div>
   );

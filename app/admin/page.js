@@ -41,6 +41,7 @@ function AdminInner({ profile }) {
   const esLogistica = profile.rol === "logistica"; // Catálogo, Respaldo y los maestros de pedidos internos
   const tabs = esLogistica ? TABS.filter(([id]) => ["catalogo", "respaldo", "areas", "lugares", "tipos_carga", "contables", "reglas"].includes(id)) : TABS;
   const [areas, setAreas] = useState([]);
+  const [departamentos, setDepartamentos] = useState([]);
   const [listasC, setListasC] = useState([]);
   const [tab, setTab] = useState(esLogistica ? "catalogo" : "plantas");
   const [plantas, setPlantas] = useState([]);
@@ -50,6 +51,7 @@ function AdminInner({ profile }) {
   useEffect(() => {
     supabase.from("plantas").select("id, nombre").order("nombre").then(({ data }) => setPlantas(data || []));
     supabase.from("areas").select("id, nombre").order("nombre").then(({ data }) => setAreas(data || []));
+    supabase.from("listas_contables").select("id, nombre").eq("lista", "departamento").eq("activo", true).order("nombre").then(({ data }) => setDepartamentos(data || []));
     supabase.from("listas_contables").select("id, lista, nombre").order("nombre").then(({ data }) => setListasC(data || []));
     supabase.from("transportistas").select("id, nombre, portal").order("nombre").then(({ data }) => setTransportes((data || []).sort((a, b) => Number(b.portal) - Number(a.portal) || a.nombre.localeCompare(b.nombre))));
   }, [tab]);
@@ -107,13 +109,14 @@ function AdminInner({ profile }) {
             help={
               <>
                 Para crear un usuario nuevo o ponerle una clave nueva, usá “Acceso” (arriba). Después aparece acá y le asignás rol, planta y permisos.
-                Despacho de planta: emite remitos y trabaja en su planta. Solo vista: ve todas las plantas y descarga a Excel, pero no reimprime ni modifica nada (no necesita planta). Solicitante: usuario de otra área que pide unidades (movimientos internos); elegí su Área. Ve “Nuevo pedido” y los pedidos de su área. Transportista (portal): usuario de una empresa de transporte; solo ve “Mis pedidos” (tildá el transporte o los transportes que maneja). Administrador: todo. “Otras plantas habilitadas”: si un usuario de despacho trabaja en más de una planta (por ejemplo, el mismo depósito con soja de MS Technologies y maíz de Stine), tildalas acá y va a poder cambiar de planta desde el menú.
+                Despacho de planta: emite remitos y trabaja en su planta. Solo vista: ve todas las plantas y descarga a Excel, pero no reimprime ni modifica nada (no necesita planta). Solicitante: usuario de otra área que pide unidades (movimientos internos); elegí su Área. Ve “Nuevo pedido” y los pedidos de su área; si además le tildás departamentos, ve todos los pedidos internos cargados a esos departamentos (de cualquier área) con su costo. Transportista (portal): usuario de una empresa de transporte; solo ve “Mis pedidos” (tildá el transporte o los transportes que maneja). Administrador: todo. “Otras plantas habilitadas”: si un usuario de despacho trabaja en más de una planta (por ejemplo, el mismo depósito con soja de MS Technologies y maíz de Stine), tildalas acá y va a poder cambiar de planta desde el menú.
               </>
             }
             columns={[
               { key: "nombre", label: "Nombre", type: "text", upper: true },
               { key: "rol", label: "Rol", type: "select", options: [{ value: "operador", label: "Despacho de planta" }, { value: "consulta", label: "Solo vista (con planta: solo esa planta)" }, { value: "logistica", label: "Logística" }, { value: "admin", label: "Administrador" }, { value: "transportista", label: "Transportista (portal)" }, { value: "solicitante", label: "Solicitante (pide unidades)" }] },
               { key: "area_id", label: "Área (solo rol Solicitante)", type: "select", nullable: true, options: areas.map((a) => ({ value: a.id, label: a.nombre })) },
+              { key: "departamentos_ver", label: "Además ve los departamentos (solo rol Solicitante: encargado)", type: "multi", options: departamentos.map((d) => ({ value: d.id, label: d.nombre })) },
               { key: "solo_lectura", label: "Solo vista (no modifica nada)", type: "bool" },
               { key: "transportistas_ids", label: "Transportes (solo rol Transportista)", type: "multi", options: (transportes.some((t) => t.portal) ? transportes.filter((t) => t.portal) : transportes).map((t) => ({ value: t.id, label: t.nombre })) },
               { key: "planta_id", label: "Planta", type: "select", nullable: true, options: plantas.map((p) => ({ value: p.id, label: p.nombre })) },
