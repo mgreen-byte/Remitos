@@ -42,6 +42,8 @@ function MisViajes({ profile }) {
     return (lista || []).filter((x) => (!tipo || x.tipo === tipo) && (!q || [x.numero, x.carga, x.destino, x.chofer, x.chasis, x.acoplado, x.remitos, x.cpe].join(" ").toLowerCase().includes(q)));
   }, [lista, busca, tipo]);
   const totKg = vis.reduce((a, x) => a + Number(x.kg || 0), 0);
+  const totDesc = vis.reduce((a, x) => a + Number(x.kg_descargados || 0), 0);
+  const totKm = vis.reduce((a, x) => a + Number(x.km || 0), 0);
   const variosT = new Set((lista || []).map((x) => x.transporte)).size > 1;
 
   const exportar = async () => {
@@ -50,7 +52,7 @@ function MisViajes({ profile }) {
       "Fecha de carga": x.fecha ? fmtFecha(x.fecha) : "", "N°": x.numero, Tipo: x.tipo, Estado: x.estado,
       Carga: x.carga || "", Destino: x.destino || "", "Tipo de unidad": x.tipo_unidad || "",
       Chofer: x.chofer || "", Chasis: x.chasis || "", Acoplado: x.acoplado || "",
-      Remitos: x.remitos || "", CPE: x.cpe || "", Unidades: x.unidades != null ? Number(x.unidades) : "", Kg: x.kg != null ? Math.round(Number(x.kg)) : "",
+      Remitos: x.remitos || "", CPE: x.cpe || "", Unidades: x.unidades != null ? Number(x.unidades) : "", "Kg enviados": x.kg != null ? Math.round(Number(x.kg)) : "", "Kg descargados": x.kg_descargados != null ? Math.round(Number(x.kg_descargados)) : "", Granel: x.granel ? "Sí" : "No", Km: x.km != null ? Number(x.km) : "",
       Salida: fh(x.salida_at), Entrega: fh(x.entrega_at), ...(variosT ? { Transporte: x.transporte } : {}), "Facturar a": factA[x.id] || "",
     }));
     const wb = XLSX.utils.book_new();
@@ -88,7 +90,7 @@ function MisViajes({ profile }) {
 
         {vis.length > 0 && (
           <>
-            <div className="text-[13px] text-stone-600"><b>{vis.length}</b> viaje{vis.length === 1 ? "" : "s"} · {fmtNum(Math.round(totKg))} kg</div>
+            <div className="text-[13px] text-stone-600"><b>{vis.length}</b> viaje{vis.length === 1 ? "" : "s"} · {fmtNum(Math.round(totKg))} kg enviados · {fmtNum(Math.round(totDesc))} kg descargados{totKm > 0 && ` · ${fmtNum(Math.round(totKm))} km`}</div>
             <div className="space-y-2">
               {vis.map((x) => (
                 <div key={x.id} className="panel p-3 space-y-1">
@@ -101,7 +103,12 @@ function MisViajes({ profile }) {
                   </div>
                   <div className="text-[13.5px]"><b>{x.carga || "—"}</b> <span className="text-stone-400">→</span> <b>{x.destino || "—"}</b></div>
                   <div className="text-[12.5px] text-stone-600">
-                    {[x.tipo_unidad, x.chofer, [x.chasis, x.acoplado].filter(Boolean).join(" / "), x.remitos && `Remito ${x.remitos}`, x.cpe && `CPE ${x.cpe}`, x.unidades != null && Number(x.unidades) > 0 && `${fmtNum(Number(x.unidades))} u.`, x.kg != null && Number(x.kg) > 0 && `${fmtNum(Math.round(Number(x.kg)))} kg`].filter(Boolean).join(" · ")}
+                    {[x.tipo_unidad, x.chofer, [x.chasis, x.acoplado].filter(Boolean).join(" / "), x.remitos && `Remito ${x.remitos}`, x.cpe && `CPE ${x.cpe}`, x.unidades != null && Number(x.unidades) > 0 && `${fmtNum(Number(x.unidades))} u.`, x.km != null && Number(x.km) > 0 && `${fmtNum(Number(x.km))} km`].filter(Boolean).join(" · ")}
+                  </div>
+                  <div className="text-[12.5px] text-stone-700">
+                    Kg enviados: <b>{x.kg != null && Number(x.kg) > 0 ? fmtNum(Math.round(Number(x.kg))) : "—"}</b>
+                    {" · "}Kg descargados: {x.kg_descargados != null && Number(x.kg_descargados) > 0 ? <b>{fmtNum(Math.round(Number(x.kg_descargados)))}</b> : <span className="text-amber-700">{x.granel ? "falta cargar" : "—"}</span>}
+                    {x.granel && <span className="ml-2 text-[11px] rounded px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200" title="Viaje de granel (con CPE): el flete se paga por los kg descargados">Granel · se paga por kg descargados</span>}
                   </div>
                   <div className="text-[12px] text-stone-500">
                     {[x.salida_at && `Salió ${fh(x.salida_at)}`, x.entrega_at && `Entregó ${fh(x.entrega_at)}`, factA[x.id] && `Facturar a: ${factA[x.id]}`].filter(Boolean).join(" · ")}
