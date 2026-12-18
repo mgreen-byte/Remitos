@@ -350,7 +350,7 @@ function Inner({ profile }) {
 
         {msg.texto && <div className={`text-sm rounded p-3 border ${msg.tipo === "ok" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-200 text-red-700"}`}>{msg.texto}</div>}
 
-        <TalonariosAuto esAdmin={esAdmin} plantas={plantas} />
+        <TalonariosAuto esAdmin={esAdmin} />
 
         {nuevo && (
           <form onSubmit={crear} className="panel p-5 space-y-3">

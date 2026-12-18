@@ -1288,7 +1288,7 @@ function GenerarInner({ profile }) {
                 <div className={`text-[12px] mt-1 ${auto.dias_vencimiento <= 15 || !auto.leyenda_ok ? "text-amber-700" : "text-stone-500"}`}>
                   Autoimpresión · CAI {auto.cai} · vence {fmtFecha(auto.cai_vencimiento)}
                   {auto.dias_vencimiento <= 15 && ` · el CAI vence en ${auto.dias_vencimiento} día(s): pedí el nuevo`}
-                  {!auto.leyenda_ok && " · falta la leyenda del CAI (Talonarios)"}
+                  
                 </div>
               </div>
               ) : (
