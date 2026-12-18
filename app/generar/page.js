@@ -159,6 +159,7 @@ function GenerarInner({ profile }) {
   const [sugerido, setSugerido] = useState("");
   const [auto, setAuto] = useState(null); // info_autoimpresion: talonario de autoimpresión de la planta (PDF, número automático)
   const modoAuto = !!auto?.activo;
+  const maxRen = modoAuto ? 40 : 15; // autoimpreso: varias hojas (OK del contador); preimpreso: 15 renglones del formulario
   const [tal, setTal] = useState(null); // respuesta de siguiente_numero cuando el control de talonarios está activo
   const fileInputRef = useRef(null);
   const previewRef = useRef(null);
@@ -836,7 +837,7 @@ function GenerarInner({ profile }) {
     if (esTraslado && modoPallets) {
       const llenos = rangosCalc.filter((r) => r.productoId || String(r.desde).trim() || String(r.hasta).trim());
       if (!llenos.length) return "Cargá al menos un rango de pallets.";
-      if (llenos.length > 15) return "El remito preimpreso admite hasta 15 renglones. Dividilo en dos remitos.";
+      if (llenos.length > maxRen) return `El remito ${modoAuto ? "autoimpreso" : "preimpreso"} admite hasta ${maxRen} renglones. Dividilo en dos remitos.`;
       for (const [i, r] of llenos.entries()) {
         if (!r.productoId) return `Renglón ${i + 1}: elegí el tratamiento.`;
         if (!r.ok) return `Renglón ${i + 1}: completá "desde" y "hasta" con números (desde 1 en adelante; "hasta" no puede ser menor que "desde").`;
@@ -859,7 +860,7 @@ function GenerarInner({ profile }) {
     }
     const validos = itemsCalc.filter((i) => i.cant > 0);
     if (!validos.length) return "Cargá al menos un ítem con cantidad.";
-    if (validos.length > 15) return "El remito preimpreso admite hasta 15 ítems. Dividilo en dos remitos.";
+    if (validos.length > maxRen) return `El remito ${modoAuto ? "autoimpreso" : "preimpreso"} admite hasta ${maxRen} ítems. Dividilo en dos remitos.`;
     for (const [i, it] of validos.entries()) {
       if (!it.desc) return `Ítem ${i + 1}: falta el producto o la descripción.`;
       if (esTraslado && it.libre) return `Ítem ${i + 1}: en un traslado todo tiene que salir de un lote con stock.`;
@@ -1633,7 +1634,7 @@ function GenerarInner({ profile }) {
                 <div className="space-y-2">
                   {itemsCalc.map((it, idx) => {
                     const alFinal = (e) => {
-                      if (e.key === "Enter" && idx === items.length - 1 && items.length < 15) {
+                      if (e.key === "Enter" && idx === items.length - 1 && items.length < maxRen) {
                         e.preventDefault();
                         setItems((a) => [...a, itemVacio()]);
                         setTimeout(() => document.querySelector(`[data-fila="${idx + 1}"][data-col="0"]`)?.focus(), 60);
@@ -1671,10 +1672,10 @@ function GenerarInner({ profile }) {
                   })}
                 </div>
                 <div className="mt-3 flex items-center gap-4 flex-wrap">
-                  <button type="button" disabled={items.length >= 15} onClick={() => setItems((a) => [...a, itemVacio()])} className="text-[13.5px] font-medium text-emerald-700 hover:text-emerald-800 disabled:text-stone-400">
+                  <button type="button" disabled={items.length >= maxRen} onClick={() => setItems((a) => [...a, itemVacio()])} className="text-[13.5px] font-medium text-emerald-700 hover:text-emerald-800 disabled:text-stone-400">
                     + Agregar fila
                   </button>
-                  <span className="text-[12px] text-stone-400">{items.length} de 15 filas · Enter en Kgs agrega una fila nueva · todo se escribe a mano, no usa el stock</span>
+                  <span className="text-[12px] text-stone-400">{items.length} de {maxRen} filas · Enter en Kgs agrega una fila nueva · todo se escribe a mano, no usa el stock</span>
                 </div>
                 {items.some((i) => i.cotCat) && (
                   <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900 flex flex-wrap items-center gap-3">
@@ -1789,7 +1790,7 @@ function GenerarInner({ profile }) {
                             <input value={it.extra} onChange={(e) => updItem(it.id, { extra: up(e.target.value) })} placeholder="Otro detalle (opcional)" className="px-2 py-1 text-[12px] w-44" />
                           </>
                         )}
-                        {!it.libre && it.loteId && items.length < 15 && (
+                        {!it.libre && it.loteId && items.length < maxRen && (
                           <button
                             type="button"
                             title="Para precintos no consecutivos: crea otro renglón del mismo lote (y de la misma orden)"
