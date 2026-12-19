@@ -4,6 +4,7 @@ import { leerRubro, plantaPasa } from "@/lib/rubro";
 import BuscadorSelect from "@/components/BuscadorSelect";
 import { confirmar } from "@/lib/confirmar";
 import { descargarPdfDeRemito } from "@/lib/remitoPdfDatos";
+import VistaPreviaAuto from "@/components/VistaPreviaAuto";
 import { EMPRESA_FISCAL } from "@/lib/remitoPdf";
 import { gpsDeRemito, normalizarGps } from "@/lib/qr";
 import { comprimirRangos, traerPallets, agruparPallets } from "@/lib/pallets";
@@ -1850,7 +1851,8 @@ function GenerarInner({ profile }) {
           <div className="no-print flex items-end justify-between flex-wrap gap-3 pt-2">
             <div>
               <h2 className="text-[17px] font-semibold text-stone-900">Vista previa</h2>
-              <p className="text-[13px] text-stone-500">{modoAuto ? "Es una referencia de los datos: al registrar se arma el PDF completo con todas sus copias, sin formulario preimpreso." : "Así se imprime sobre el remito preimpreso. Revisá los datos antes de registrar."}</p>
+              <p className="text-[13px] text-stone-500">{modoAuto ? `Así sale el remito ${auto.punto_venta}-${auto.siguiente || "…"} (copia Original). Al registrar se descarga el PDF con Original, Duplicado y Triplicado.` : "Así se imprime sobre el remito preimpreso. Revisá los datos antes de registrar."}</p>
+              {!modoAuto && <>
               <label className="flex items-center gap-2 mt-2 text-[13px] text-stone-600 cursor-pointer select-none">
                 <input type="checkbox" checked={mostrarGuia} onChange={(e) => setMostrarGuia(e.target.checked)} className="accent-emerald-700" />
                 Mostrar el boceto del formulario de fondo (no se imprime)
@@ -1859,6 +1861,7 @@ function GenerarInner({ profile }) {
                 <SelectorCopias copias={copias} onChange={setCopias} />
                 {copias > 1 && <span className="no-print text-[12px] text-stone-400 ml-2">se imprimen {copias} hojas iguales, una tras otra</span>}
               </div>
+              </>}
             </div>
             {!bloqueado && (
               <div className="flex gap-2">
@@ -1883,9 +1886,17 @@ function GenerarInner({ profile }) {
             )}
           </div>
           <div className="print-reset bg-stone-200 rounded-xl p-6 overflow-x-auto flex justify-center">
-            <RemitoConCopias d={datosHoja} calibracion={calibracion} visible={mostrarPreview} guia={mostrarGuia} copias={copias} />
+            {modoAuto ? (
+              <VistaPreviaAuto
+                visible={mostrarPreview}
+                d={{ ...datosHoja, observaciones: obsFinal || "", cot: remito.cot || "" }}
+                o={{ pv: auto.punto_venta, numero: auto.siguiente || "00000000", empresa: planta?.empresa, planta: planta?.nombre, domicilioPlanta: planta?.domicilio_fiscal || planta?.domicilio, cai: auto.cai, caiVencimiento: auto.cai_vencimiento }}
+              />
+            ) : (
+              <RemitoConCopias d={datosHoja} calibracion={calibracion} visible={mostrarPreview} guia={mostrarGuia} copias={copias} />
+            )}
           </div>
-          <details className="no-print panel p-5">
+          {!modoAuto && <details className="no-print panel p-5">
             <summary className="cursor-pointer text-[13.5px] font-medium text-stone-700">Ajustar posición de impresión</summary>
             <p className="paso-ayuda mt-2">Se guarda en este navegador. Imprimí una prueba y ajustá hasta que el texto caiga sobre las líneas.</p>
             <div className="grid gap-4 md:grid-cols-3 mt-3">
@@ -1913,7 +1924,7 @@ function GenerarInner({ profile }) {
                 Guardar como posición predeterminada para todos
               </button>
             )}
-          </details>
+          </details>}
         </div>
       </div>
     </NavBar>
