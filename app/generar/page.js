@@ -800,7 +800,7 @@ function GenerarInner({ profile }) {
 
   // ---------- emitir ----------
   const obsFinal = retiraCliente && !/RETIRA CLIENTE/.test(remito.observaciones || "") ? ["RETIRA CLIENTE", remito.observaciones].filter(Boolean).join(" · ") : remito.observaciones;
-  const renglonesHoja = () => itemsCalc.filter((i) => i.cant > 0).map((i) => ({ cantidad: i.cant, unidad: up(i.unidad), descripcion: i.desc, kgTotal: i.kgTotal > 0 ? i.kgTotal : null }));
+  const renglonesHoja = () => itemsCalc.filter((i) => i.cant > 0).map((i) => ({ cantidad: i.cant, unidad: up(i.unidad), descripcion: i.desc, kgTotal: i.kgTotal > 0 ? i.kgTotal : null, kgUnidad: i.kgu || null }));
   const datosHoja = {
     fecha: remito.fecha,
     destinatario: remito.destinatario,
@@ -977,7 +977,7 @@ function GenerarInner({ profile }) {
         precinto: i.libre ? null : precintoTxt(i),
         descripcion: i.desc,
         cantidad: i.cant,
-        kg_unidad: esGen ? null : i.kgu,
+        kg_unidad: i.kgu, // genérico: el "Kg unitario" que se cargó (si se dejó vacío, va solo el total)
         unidad: esGen ? up(i.unidad) || null : undefined,
         kg_total: esGen && i.kgTotal > 0 ? i.kgTotal : undefined,
         orden_linea_id: i.ordenLineaId || undefined,
