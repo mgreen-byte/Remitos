@@ -11,6 +11,7 @@ import { RUBROS, useRubro } from "@/lib/rubro";
 import { INSTRUCTIVO_DE_ROL, ayudaVista, marcarAyudaVista } from "@/lib/instructivos";
 import { observarTablas } from "@/lib/tablaMovil";
 import { menuDe } from "@/lib/menu";
+import { usePvAuto, pvTexto } from "@/lib/pvAuto";
 
 const ICONOS = {
   inicio: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10",
@@ -57,6 +58,7 @@ export default function NavBar({ profile, children }) {
   const pathname = usePathname();
   const router = useRouter();
 
+  const pvAuto = usePvAuto(!["transportista", "solicitante"].includes(profile?.rol));
   const [menu, setMenu] = useState(false); // menú desplegable del celular
   const [pendientes, setPendientes] = useState(0);
   const [avisoTal, setAvisoTal] = useState(0);
@@ -94,7 +96,7 @@ export default function NavBar({ profile, children }) {
     <label className="block mb-2">
       <span className="block text-[11px] uppercase tracking-wide text-stone-400 mb-1">Trabajando en</span>
       <select value={profile?.planta_id || ""} disabled={cambiando} onChange={(e) => cambiarPlanta(e.target.value)} className="w-full bg-ink-800 border border-ink-700 text-white text-[13px] rounded px-2 py-1.5">
-        {misPlantas.map((p) => <option key={p.id} value={p.id}>{p.nombre} (PV {p.punto_venta})</option>)}
+        {misPlantas.map((p) => <option key={p.id} value={p.id}>{p.nombre} ({pvTexto(p, pvAuto)})</option>)}
       </select>
     </label>
   );
@@ -208,12 +210,12 @@ export default function NavBar({ profile, children }) {
       <span className="opacity-80">Trabajando en</span>
       {misPlantas.length > 1 ? (
         <select value={profile.planta_id || ""} disabled={cambiando} onChange={(e) => cambiarPlanta(e.target.value)} className="bg-white/15 border border-white/30 rounded px-2 py-0.5 text-[13px] font-semibold text-white [&>option]:text-stone-900">
-          {misPlantas.map((p) => <option key={p.id} value={p.id}>{p.nombre} (PV {p.punto_venta})</option>)}
+          {misPlantas.map((p) => <option key={p.id} value={p.id}>{p.nombre} ({pvTexto(p, pvAuto)})</option>)}
         </select>
       ) : (
         <b>{profile.planta.nombre}</b>
       )}
-      <span className="opacity-80">PV {profile.planta.punto_venta}</span>
+      <span className="opacity-80">{pvTexto(profile.planta, pvAuto)}</span>
       {emp && <span className="font-semibold uppercase tracking-wide text-[11.5px] bg-white/20 rounded px-1.5 py-0.5">{emp[0]}</span>}
       {misPlantas.length > 1 && <span className="opacity-80 text-[12px]">· podés cambiar de planta desde acá</span>}
       {selRubro}

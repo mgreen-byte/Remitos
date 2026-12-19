@@ -5,6 +5,7 @@ import BuscadorSelect from "@/components/BuscadorSelect";
 import { confirmar } from "@/lib/confirmar";
 import { descargarPdfDeRemito } from "@/lib/remitoPdfDatos";
 import VistaPreviaAuto from "@/components/VistaPreviaAuto";
+import { usePvAuto, pvTexto } from "@/lib/pvAuto";
 import { EMPRESA_FISCAL } from "@/lib/remitoPdf";
 import { gpsDeRemito, normalizarGps } from "@/lib/qr";
 import { comprimirRangos, traerPallets, agruparPallets } from "@/lib/pallets";
@@ -95,6 +96,7 @@ export default function GenerarPage() {
 }
 
 function GenerarInner({ profile }) {
+  const pvAuto = usePvAuto();
   const esAdmin = profile.rol === "admin";
   // El administrador ve siempre todas las modalidades; el resto, las que tenga habilitadas en Administración → Usuarios.
   const modalidadesPermitidas = [...(profile.rol === "admin" || !profile.modalidades?.length ? ["soja", "maiz", "generico"] : profile.modalidades), "traslado"];
@@ -1160,12 +1162,12 @@ function GenerarInner({ profile }) {
                   <select value={plantaId} onChange={(e) => { setPlantaId(e.target.value); setDestinoId(""); setItems([itemVacio()]); }} className={inp}>
                     {plantas.filter((p) => plantaPasa(leerRubro(), p) || p.id === plantaId).map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.nombre} (PV {p.punto_venta})
+                        {p.nombre} ({pvTexto(p, pvAuto)})
                       </option>
                     ))}
                   </select>
                 ) : (
-                  <input value={profile.planta ? `${profile.planta.nombre} (PV ${profile.planta.punto_venta})` : "Sin planta asignada"} readOnly className={inp} />
+                  <input value={profile.planta ? `${profile.planta.nombre} (${pvTexto(profile.planta, pvAuto)})` : "Sin planta asignada"} readOnly className={inp} />
                 )}
                 {!planta && <div className="text-[12px] text-red-600 mt-1">Pedile al administrador que te asigne una planta.</div>}
               </div>
