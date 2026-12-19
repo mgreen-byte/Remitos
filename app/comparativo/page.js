@@ -10,18 +10,20 @@ import { fmtNum, friendlyError } from "@/lib/util";
 const pesos = (n) => (n == null ? "—" : "$ " + Math.round(Number(n)).toLocaleString("es-AR"));
 const num = (t) => Number(String(t ?? "").replace(/\./g, "").replace(",", ".")) || 0;
 const KMS_TABLA = [50, 100, 200, 300, 400, 500, 700, 1000];
+const EQ = "Equipo completo"; // semi o chasis con acoplado
 
 // Tipo de equipo, para comparar peras con peras. Tarifarios por tn: la unidad del aforo; tarifas propias: el concepto.
 function equipoDe(r) {
-  if (r.fuente === "tarifario") return r.equipo === "Semi" ? "Semi (tarifario por tn)" : `${r.equipo} (tarifario por tn)`;
+  // "Equipo completo" = semi o chasis con acoplado (≈ 28 tn): son comparables entre sí.
+  if (r.fuente === "tarifario") return r.equipo === "Semi" ? EQ : /bitren/i.test(r.equipo) ? "Bitren" : r.equipo;
   const t = String(r.equipo || "").toLowerCase();
-  if (/ch(asis)?\s*\/\s*ac|chasis\s*(y|\/)\s*acop/.test(t)) return "Chasis y acoplado";
+  if (/ch(asis)?\s*\/\s*ac|chasis\s*(y|\/)\s*acop/.test(t)) return EQ;
   if (/utilitario/.test(t)) return "Utilitario";
   if (/carret/.test(t)) return "Carretón";
   if (/camilla/.test(t)) return "Camilla";
   if (/balanc/.test(t)) return "Balancín";
   if (/chasis/.test(t)) return "Chasis";
-  if (/equipo|semi/.test(t)) return "Semi";
+  if (/equipo|semi/.test(t)) return EQ;
   return "Otros";
 }
 
@@ -74,8 +76,8 @@ const inp = "border border-stone-300 rounded-md px-2.5 py-1.5 text-sm bg-white";
 function Filtros({ cats, cat, setCat, fijos, setFijos, hayFijos }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
-      <span className="text-stone-500 mr-1">Equipo:</span>
-      {["Todos", ...cats].map((c) => (
+      <span className="text-stone-500 mr-1" title="Equipo completo = semi o chasis con acoplado">Equipo:</span>
+      {[...cats.filter((c) => c === EQ), ...cats.filter((c) => c !== EQ), "Todos"].map((c) => (
         <button key={c} onClick={() => setCat(c)} className={`px-2.5 py-1 rounded-full border ${cat === c ? "bg-stone-800 text-white border-stone-800" : "bg-white text-stone-700 border-stone-300"}`}>{c}</button>
       ))}
       {hayFijos && <label className="ml-2 flex items-center gap-1.5 text-stone-600 cursor-pointer"><input type="checkbox" checked={fijos} onChange={(e) => setFijos(e.target.checked)} /> incluir montos fijos (movimientos locales / cortos)</label>}
@@ -86,7 +88,7 @@ function Filtros({ cats, cat, setCat, fijos, setFijos, hayFijos }) {
 function Cotizar() {
   const [km, setKm] = useState("");
   const [kg, setKg] = useState("");
-  const [cat, setCat] = useState("Todos");
+  const [cat, setCat] = useState(EQ);
   const [fijos, setFijos] = useState(false);
   const kmN = Math.round(num(km)), kgN = num(kg);
   const [rows, error] = useTarifas(kmN > 0 ? [kmN] : [], kgN);
@@ -116,7 +118,7 @@ function Cotizar() {
           <div className="panel overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead className="bg-stone-50 text-stone-500 text-[11.5px] uppercase tracking-wide">
-                <tr><th className="text-left p-2">#</th><th className="text-left p-2">Transporte</th><th className="text-left p-2">Equipo</th><th className="text-left p-2">Tarifa</th><th className="text-right p-2">Base</th><th className="text-right p-2">Viaje sin IVA</th><th className="text-right p-2">Con IVA</th><th className="text-right p-2">$/km</th><th className="text-right p-2">$/tn</th><th className="text-right p-2">vs. más barato</th></tr>
+                <tr><th className="text-left p-2">#</th><th className="text-left p-2">Transporte</th>{cat === "Todos" && <th className="text-left p-2">Equipo</th>}<th className="text-left p-2">Tarifa</th><th className="text-right p-2">Base</th><th className="text-right p-2">Viaje sin IVA</th><th className="text-right p-2">Con IVA</th><th className="text-right p-2">$/km</th><th className="text-right p-2">$/tn</th><th className="text-right p-2">vs. más barato</th></tr>
               </thead>
               <tbody>
                 {vis.map((r, i) => {
@@ -125,16 +127,16 @@ function Cotizar() {
                     <tr key={i} className={`border-t border-stone-100 ${s != null && s === min ? "bg-emerald-50" : ""}`}>
                       <td className="p-2 text-stone-400">{s != null ? i + 1 : ""}</td>
                       <td className="p-2 font-medium">{r.transporte}</td>
-                      <td className="p-2">{r.cat}</td>
-                      <td className="p-2 text-stone-600">{r.tarifa}{r.descuento > 0 && <span className="text-stone-400"> · −{fmtNum(r.descuento)} %</span>}</td>
+                      {cat === "Todos" && <td className="p-2">{r.cat}</td>}
+                      <td className="p-2 text-stone-600">{r.tarifa}{r.descuento > 0 && <span className="text-stone-400 whitespace-nowrap"> · −{fmtNum(r.descuento)} %</span>}{r.fuente === "tarifario" && r.equipo !== "Semi" && <span className="text-stone-400"> · aforo {r.equipo}</span>}</td>
                       <td className="p-2 text-right text-stone-600 whitespace-nowrap">
                         {r.modo === "tn" ? <>{pesos(r.c.valor)}/tn × {fmtNum(Math.round((r.aforo || 0) * 100) / 100)} tn</> : r.modo === "km" ? <>{pesos(r.c.valor)}/km</> : <>monto fijo</>}
                       </td>
                       <td className="p-2 text-right font-semibold whitespace-nowrap">{s != null ? pesos(s) : <span className="text-amber-700 font-normal">{r.c.falta || "—"}</span>}</td>
                       <td className="p-2 text-right text-stone-600 whitespace-nowrap">{s != null ? pesos(s * 1.21) : ""}</td>
-                      <td className="p-2 text-right text-stone-600">{s != null ? pesos(s / kmN) : ""}</td>
-                      <td className="p-2 text-right text-stone-600">{s != null && tn(r) ? pesos(s / tn(r)) : ""}</td>
-                      <td className="p-2 text-right">{s != null && min ? (s === min ? <span className="text-emerald-700 font-medium">el más barato</span> : `+${Math.round(((s - min) / min) * 100)} %`) : ""}</td>
+                      <td className="p-2 text-right text-stone-600 whitespace-nowrap">{s != null ? pesos(s / kmN) : ""}</td>
+                      <td className="p-2 text-right text-stone-600 whitespace-nowrap">{s != null && tn(r) ? pesos(s / tn(r)) : ""}</td>
+                      <td className="p-2 text-right whitespace-nowrap">{s != null && min ? (s === min ? <span className="text-emerald-700 font-medium">el más barato</span> : `+${Math.round(((s - min) / min) * 100)} %`) : ""}</td>
                     </tr>
                   );
                 })}
@@ -151,7 +153,7 @@ function Cotizar() {
 function Tabla() {
   const [kmsTxt, setKmsTxt] = useState(KMS_TABLA.join(", "));
   const [kg, setKg] = useState("");
-  const [cat, setCat] = useState("Todos");
+  const [cat, setCat] = useState(EQ);
   const [fijos, setFijos] = useState(false);
   const [ver, setVer] = useState("viaje"); // viaje | tn | km
   const kms = useMemo(() => [...new Set(kmsTxt.split(/[^\d]+/).map((x) => parseInt(x, 10)).filter((x) => x > 0))].sort((a, b) => a - b).slice(0, 20), [kmsTxt]);
@@ -199,14 +201,14 @@ function Tabla() {
           <div className="panel overflow-x-auto">
             <table className="w-full text-[12.5px]">
               <thead className="bg-stone-50 text-stone-500 text-[11px] uppercase tracking-wide">
-                <tr><th className="text-left p-2">Transporte</th><th className="text-left p-2">Equipo</th><th className="text-left p-2">Tarifa</th>{kms.map((k) => <th key={k} className="text-right p-2 whitespace-nowrap">{fmtNum(k)} km</th>)}</tr>
+                <tr><th className="text-left p-2">Transporte</th>{cat === "Todos" && <th className="text-left p-2">Equipo</th>}<th className="text-left p-2">Tarifa</th>{kms.map((k) => <th key={k} className="text-right p-2 whitespace-nowrap">{fmtNum(k)} km</th>)}</tr>
               </thead>
               <tbody>
                 {vis.map((r, i) => (
                   <tr key={i} className="border-t border-stone-100">
                     <td className="p-2 font-medium whitespace-nowrap">{r.transporte}</td>
-                    <td className="p-2 whitespace-nowrap">{r.cat}</td>
-                    <td className="p-2 text-stone-500">{r.tarifa}{r.descuento > 0 ? ` · −${fmtNum(r.descuento)} %` : ""}</td>
+                    {cat === "Todos" && <td className="p-2 whitespace-nowrap">{r.cat}</td>}
+                    <td className="p-2 text-stone-500 whitespace-nowrap">{r.tarifa}{r.descuento > 0 ? ` · −${fmtNum(r.descuento)} %` : ""}</td>
                     {kms.map((k, j) => { const v = valor(r, j); return <td key={k} className={`p-2 text-right whitespace-nowrap ${v != null && v === minCol[j] ? "bg-emerald-50 text-emerald-800 font-semibold" : ""}`}>{v == null ? "—" : pesos(v)}</td>; })}
                   </tr>
                 ))}
