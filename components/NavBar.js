@@ -380,7 +380,7 @@ export default function NavBar({ profile, children }) {
           </div>
         )}
       </aside>
-      <main className="print-reset flex-1 min-w-0">{bandaVerComo}{franjaPlanta}
+      <main className="print-reset flex-1 min-w-0">{bandaVerComo}{cambiaModulo(profile) && <div className="md:hidden no-print bg-ink-900 px-3 pt-2 pb-2.5"><SelectorModulo enInsumos={enInsumos} className="flex" grande /></div>}{franjaPlanta}
         {primeraVez && (
           <div className="no-print mx-3 md:mx-6 mt-3 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 flex flex-wrap items-center gap-3 text-[14px]">
             <span className="text-[20px]" aria-hidden>📘</span>
