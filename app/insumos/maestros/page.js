@@ -1,5 +1,5 @@
 "use client";
-// Insumos agronómicos › Maestros (solo Administración y Logística).
+// Insumos agronómicos › Maestros (solo Administración).
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import AuthGuard from "@/components/AuthGuard";
@@ -22,7 +22,7 @@ const TABS = [
 ];
 
 export default function InsumosMaestrosPage() {
-  return <AuthGuard roles={["admin", "logistica"]}>{(profile) => <Suspense fallback={null}><Maestros profile={profile} /></Suspense>}</AuthGuard>;
+  return <AuthGuard roles={["admin"]}>{(profile) => <Suspense fallback={null}><Maestros profile={profile} /></Suspense>}</AuthGuard>;
 }
 
 function Maestros({ profile }) {

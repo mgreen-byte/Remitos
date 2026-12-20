@@ -217,7 +217,7 @@ export default function NavBar({ profile, children }) {
   const ROL_INS = { operario: "Operario", encargado: "Encargado", supervisor: "Supervisor" };
   const franjaPlanta = enInsumos ? (
     <div className="no-print bg-lime-800 text-white px-4 md:px-6 py-1.5 text-[13px]">
-      Insumos agronómicos · {profile?.rol === "insumos" ? `${ROL_INS[profile.ins_rol] || "Sin rol en el módulo"} · ${insArea ? `Área ${insArea}` : "sin área asignada"}` : "Logística / Administración"} · {profile?.nombre}
+      Insumos agronómicos · {profile?.rol === "insumos" ? `${ROL_INS[profile.ins_rol] || "Sin rol en el módulo"} · ${insArea ? `Área ${insArea}` : "sin área asignada"}` : profile?.rol === "admin" ? "Administración" : "Logística"} · {profile?.nombre}
     </div>
   ) : profile?.rol === "transportista" ? (
     <div className="no-print bg-stone-700 text-white px-4 md:px-6 py-1.5 text-[13px]">Portal de transporte · {profile.nombre}</div>

@@ -1,7 +1,9 @@
 -- migration_139: Módulo "Insumos agronómicos" — etapa 1 (usuarios del módulo + maestros)
 --
 -- * Rol nuevo "insumos" (usuarios que solo usan el módulo) con su área (ins_area_id) y su rol en el módulo
---   (ins_rol: operario / encargado / supervisor). Administrador y Logística ven el módulo entero.
+--   (ins_rol: operario / encargado / supervisor).
+-- * Administrador: maneja todo el módulo (maestros incluidos). Logística: entra solo si tiene el tilde
+--   "Accede a Insumos" (ins_acceso) y no ve ni edita los maestros.
 -- * Los usuarios "insumos" solo pueden tocar las tablas y funciones ins_* (candado _guardia_request).
 -- * Maestros: áreas, depósitos, categorías (con su cuenta contable), insumos, proveedores, campañas,
 --   cultivos, estadios de cultivo (por área y cultivo), campos y lotes por campaña con su reparto contable.
@@ -12,14 +14,24 @@ alter table public.profiles drop constraint if exists profiles_rol_check;
 alter table public.profiles add constraint profiles_rol_check
   check (rol = any (array['admin', 'operador', 'consulta', 'logistica', 'transportista', 'solicitante', 'insumos']));
 
+alter table public.profiles add column if not exists ins_acceso boolean not null default false;
+
+-- Maneja el módulo (maestros, reparto contable): solo Administrador
 create or replace function public.ins_gestor() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from profiles where id = auth.uid() and activo and rol in ('admin', 'logistica'))
+  select exists (select 1 from profiles where id = auth.uid() and activo and rol = 'admin')
 $$;
 
+-- Ve todas las áreas: Administrador y Logística con el tilde
+create or replace function public.ins_ve_todo() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and activo and (rol = 'admin' or (rol = 'logistica' and ins_acceso)))
+$$;
+
+-- Entra al módulo: Administrador, Logística con el tilde y los usuarios "insumos"
 create or replace function public.ins_acceso() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from profiles where id = auth.uid() and activo and rol in ('admin', 'logistica', 'insumos'))
+  select exists (select 1 from profiles where id = auth.uid() and activo and (rol in ('admin', 'insumos') or (rol = 'logistica' and ins_acceso)))
 $$;
 
 -- ───────── Maestros ─────────
@@ -138,7 +150,7 @@ create table if not exists public.ins_lote_imputaciones (
 );
 
 -- ───────── Permisos (RLS) ─────────
--- Maestros generales: los ven los usuarios del módulo; los editan Logística y Administración.
+-- Maestros generales: los ven los usuarios del módulo; los edita solo Administración.
 do $$
 declare t text;
 begin
@@ -155,17 +167,17 @@ end $$;
 alter table public.ins_campos enable row level security;
 drop policy if exists ins_campos_lectura on public.ins_campos;
 drop policy if exists ins_campos_edicion on public.ins_campos;
-create policy ins_campos_lectura on public.ins_campos for select using (ins_gestor() or area_id = ins_mi_area());
+create policy ins_campos_lectura on public.ins_campos for select using (ins_ve_todo() or area_id = ins_mi_area());
 create policy ins_campos_edicion on public.ins_campos for all using (ins_gestor()) with check (ins_gestor());
 
 alter table public.ins_lotes enable row level security;
 drop policy if exists ins_lotes_lectura on public.ins_lotes;
 drop policy if exists ins_lotes_edicion on public.ins_lotes;
 create policy ins_lotes_lectura on public.ins_lotes for select
-  using (ins_gestor() or exists (select 1 from public.ins_campos c where c.id = campo_id and c.area_id = ins_mi_area()));
+  using (ins_ve_todo() or exists (select 1 from public.ins_campos c where c.id = campo_id and c.area_id = ins_mi_area()));
 create policy ins_lotes_edicion on public.ins_lotes for all using (ins_gestor()) with check (ins_gestor());
 
--- El reparto contable lo ven solo Logística y Administración (el operario no lo ve).
+-- El reparto contable lo ve y lo edita solo Administración (el operario no lo ve).
 alter table public.ins_lote_imputaciones enable row level security;
 drop policy if exists ins_lote_imputaciones_gestor on public.ins_lote_imputaciones;
 create policy ins_lote_imputaciones_gestor on public.ins_lote_imputaciones for all using (ins_gestor()) with check (ins_gestor());
@@ -175,7 +187,7 @@ create or replace function public.ins_guardar_lote(p jsonb) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare v_campo uuid; v_lote uuid; v_suma numeric; v_imp jsonb; v_n int; v_nd int;
 begin
-  if not ins_gestor() then raise exception 'Solo Logística o un Administrador puede editar los lotes.'; end if;
+  if not ins_gestor() then raise exception 'Solo un Administrador puede editar los lotes.'; end if;
   v_campo := nullif(p ->> 'campo_id', '')::uuid;
   if v_campo is null then
     if coalesce(trim(p ->> 'campo_nombre'), '') = '' then raise exception 'Poné el nombre del lote / campo.'; end if;
@@ -234,7 +246,7 @@ create or replace function public.ins_copiar_campania(p_desde uuid, p_hasta uuid
 language plpgsql security definer set search_path = public as $$
 declare r record; v_nuevo uuid; v_n int := 0;
 begin
-  if not ins_gestor() then raise exception 'Solo Logística o un Administrador puede copiar lotes.'; end if;
+  if not ins_gestor() then raise exception 'Solo un Administrador puede copiar lotes.'; end if;
   if p_desde is null or p_hasta is null or p_desde = p_hasta then raise exception 'Elegí dos campañas distintas.'; end if;
   for r in
     select l.* from ins_lotes l
