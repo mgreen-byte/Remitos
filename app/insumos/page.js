@@ -15,13 +15,13 @@ export default function InsumosInicioPage() {
 const PASOS = [
   ["ins_areas", "Áreas", "areas", "Producción soja, Testing, Agronomía, Agronomía localidades…"],
   ["ins_depositos", "Depósitos", "depositos", "El de agroquímicos (central) y uno por área"],
-  ["ins_categorias", "Categorías de insumo", "categorias", "Fertilizante, herbicida… cada una con su cuenta contable"],
-  ["ins_insumos", "Insumos", "insumos", "Catálogo único, con categoría y unidad"],
+  ["ins_categorias", "Categorías de insumo", "categorias", "Herbicidas, insecticidas… cada una con su cuenta contable"],
+  ["ins_insumos", "Insumos", "insumos", "Se importan desde el Excel de Stock actual"],
   ["ins_proveedores", "Proveedores", "proveedores", ""],
   ["ins_campanias", "Campañas", "campanias", "Formato 26/27"],
   ["ins_cultivos", "Cultivos", "cultivos", ""],
   ["ins_estadios", "Estadios de cultivo", "estadios", "Por área y cultivo"],
-  ["ins_lotes", "Lotes por campaña", "lotes", "Superficie, subsidiaria y reparto por departamento / clase"],
+  ["ins_campos", "Campos con lotes y localidades", "campos", "Por campaña: cultivo, superficie, subsidiaria; reparto en los campos, imputación por cultivo en las localidades"],
 ];
 const ROL_INS = { operario: "Operario", encargado: "Encargado", supervisor: "Supervisor" };
 

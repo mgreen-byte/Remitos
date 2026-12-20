@@ -11,7 +11,7 @@ const inputCls = "border border-stone-300 rounded px-2 py-1 text-sm w-full";
 
 // Tabla editable genérica.
 // columns: [{key, label, type: text|number|select|bool|multi|list, options, upper, width, placeholder}]
-export default function CrudTable({ table, columns, orderBy = "created_at", canAdd = true, canDelete = false, nuevoDefault = {}, select = "*", help, importarCatalogo = false, multiDelete = false, deleteRpc = null, importar = null, buscador = false }) {
+export default function CrudTable({ table, columns, orderBy = "created_at", canAdd = true, canDelete = false, nuevoDefault = {}, select = "*", help, importarCatalogo = false, multiDelete = false, deleteRpc = null, importar = null, buscador = false, onChange = null }) {
   const [rows, setRows] = useState([]);
   const [edit, setEdit] = useState(null); // {id|null, data}
   const [msg, setMsg] = useState("");
@@ -93,14 +93,14 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
     const { error } = await req;
     if (error) return setMsg(friendlyError(error));
     setEdit(null);
-    cargar();
+    cargar(); onChange?.();
   };
 
   const borrar = async (id) => {
     if (!(await confirmar("¿Borrar este registro?"))) return;
     const { error } = await supabase.from(table).delete().eq("id", id);
     if (error) return setMsg(friendlyError(error));
-    cargar();
+    cargar(); onChange?.();
   };
 
   const idsSel = Object.keys(sel).filter((k) => sel[k]);
@@ -113,7 +113,7 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
       const { data, error } = await supabase.rpc(deleteRpc, { p_ids: idsSel });
       if (error) return setMsg(friendlyError(error));
       setSel({});
-      await cargar();
+      await cargar(); onChange?.();
       const rech = data?.rechazados || [];
       return setMsg(`Se eliminaron ${data?.eliminados ?? 0} de ${idsSel.length}.${rech.length ? ` No se pudieron eliminar: ${rech.map((r) => `${r.nombre} (${r.motivo})`).join(" · ")}. Para esos, desactivalos (columna Activo).` : ""}`);
     }
@@ -125,7 +125,7 @@ export default function CrudTable({ table, columns, orderBy = "created_at", canA
       }
     }
     setSel({});
-    await cargar();
+    await cargar(); onChange?.();
     const ok = idsSel.length - fallidos.length;
     setMsg(`Se eliminaron ${ok} de ${idsSel.length}.${fallidos.length ? ` No se pudieron eliminar (si tienen lotes u otros datos asociados, desactivalos en su lugar): ${fallidos.join(" · ")}` : ""}`);
   };

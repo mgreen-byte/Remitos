@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
 import CrudTable from "@/components/CrudTable";
-import InsLotes from "@/components/InsLotes";
+import { InsCampos, InsLocalidades } from "@/components/InsLugares";
+import InsImportarInsumos from "@/components/InsImportarInsumos";
 import { supabase } from "@/lib/supabaseClient";
 
 const TABS = [
@@ -17,8 +18,8 @@ const TABS = [
   ["campanias", "Campañas"],
   ["cultivos", "Cultivos"],
   ["estadios", "Estadios de cultivo"],
-  ["lotes", "Lotes"],
-  ["campos", "Nombres de lotes"],
+  ["campos", "Campos y lotes"],
+  ["localidades", "Localidades"],
 ];
 
 export default function InsumosMaestrosPage() {
@@ -30,16 +31,17 @@ function Maestros({ profile }) {
   const router = useRouter();
   const tab = TABS.some(([id]) => id === params.get("tab")) ? params.get("tab") : "areas";
   const irA = (id) => router.replace(`/insumos/maestros?tab=${id}`, { scroll: false });
-  const [op, setOp] = useState({ areas: [], cuentas: [], categorias: [], cultivos: [] });
+  const [op, setOp] = useState({ areas: [], categorias: [], cultivos: [] });
+  const [importando, setImportando] = useState(false);
+  const [vInsumos, setVInsumos] = useState(0); // recarga la tabla de insumos después de importar
 
   useEffect(() => {
     Promise.all([
       supabase.from("ins_areas").select("id, nombre").order("nombre"),
-      supabase.from("listas_contables").select("id, nombre").eq("lista", "cuenta").order("nombre"),
       supabase.from("ins_categorias").select("id, nombre").order("nombre"),
       supabase.from("ins_cultivos").select("id, nombre").order("nombre"),
-    ]).then(([a, c, ca, cu]) => setOp({ areas: a.data || [], cuentas: c.data || [], categorias: ca.data || [], cultivos: cu.data || [] }));
-  }, [tab]);
+    ]).then(([a, ca, cu]) => setOp({ areas: a.data || [], categorias: ca.data || [], cultivos: cu.data || [] }));
+  }, [tab, vInsumos]);
   const opts = (l) => l.map((x) => ({ value: x.id, label: x.nombre }));
 
   return (
@@ -76,24 +78,29 @@ function Maestros({ profile }) {
 
         {tab === "categorias" && (
           <CrudTable key="categorias" table="ins_categorias" orderBy="nombre" canDelete
-            help="Tipo de insumo (fertilizante, herbicida, fungicida…). La cuenta contable de cada consumo sale de la categoría del insumo. Las cuentas se cargan en Administración → Listas contables → Cuenta."
+            help="Tipo de insumo (herbicidas, insecticidas, fertilizantes…). La cuenta contable de cada consumo sale de la categoría del insumo: escribila como figura en el sistema contable."
             columns={[
               { key: "nombre", label: "Categoría", type: "text", upper: true },
-              { key: "cuenta_id", label: "Cuenta contable", type: "select", nullable: true, options: opts(op.cuentas) },
+              { key: "cuenta", label: "Cuenta contable", type: "text", nullable: true, placeholder: "Código y nombre de la cuenta" },
               { key: "activa", label: "Activa", type: "bool" },
             ]} />
         )}
 
         {tab === "insumos" && (
-          <CrudTable key="insumos" table="ins_insumos" orderBy="nombre" canDelete buscador="Buscar insumo, categoría, código…"
-            help="Catálogo único para todo el módulo. Se compra y se consume en la misma unidad (L, KG, UN…). “Código”: el del sistema contable, si lo tiene. Si un insumo ya tiene movimientos, desactivalo en vez de borrarlo."
-            columns={[
-              { key: "nombre", label: "Insumo", type: "text", upper: true },
-              { key: "categoria_id", label: "Categoría", type: "select", options: opts(op.categorias) },
-              { key: "unidad", label: "Unidad", type: "text", upper: true, placeholder: "L / KG / UN" },
-              { key: "codigo", label: "Código contable", type: "text", nullable: true },
-              { key: "activo", label: "Activo", type: "bool" },
-            ]} />
+          <div className="space-y-3">
+            {importando ? <InsImportarInsumos onClose={() => setImportando(false)} onDone={() => setVInsumos((v) => v + 1)} /> : (
+              <div className="flex justify-end"><button onClick={() => setImportando(true)} className="px-3 py-1.5 rounded-md border border-stone-300 bg-white text-[13.5px] hover:bg-stone-50">Importar desde Excel</button></div>
+            )}
+            <CrudTable key={`insumos${vInsumos}`} table="ins_insumos" orderBy="nombre" canDelete buscador="Buscar insumo, artículo, categoría…"
+              help="Catálogo único para todo el módulo. “Artículo”: el código del sistema contable (con él se cruzan las órdenes de compra; no se repite). “Nombre”: el que ve el operario (puede repetirse: el operario lo ve con el artículo al lado). Se compra y se consume en la misma unidad. Si un insumo ya tiene movimientos, desactivalo en vez de borrarlo."
+              columns={[
+                { key: "codigo", label: "Artículo (código)", type: "text" },
+                { key: "nombre", label: "Nombre para mostrar", type: "text" },
+                { key: "categoria_id", label: "Categoría", type: "select", options: opts(op.categorias) },
+                { key: "unidad", label: "Unidad", type: "text", upper: true, placeholder: "LITROS / KILOGRAMOS / UNIDADES" },
+                { key: "activo", label: "Activo", type: "bool" },
+              ]} />
+          </div>
         )}
 
         {tab === "proveedores" && (
@@ -136,17 +143,9 @@ function Maestros({ profile }) {
             ]} />
         )}
 
-        {tab === "lotes" && <InsLotes />}
+        {tab === "campos" && <InsCampos />}
 
-        {tab === "campos" && (
-          <CrudTable key="campos" table="ins_campos" orderBy="nombre" canDelete buscador
-            help="Nombre y área de cada lote / campo, igual para todas las campañas. Acá lo podés renombrar o cambiar de área. Los datos de cada campaña (cultivo, superficie, reparto) se editan en la pestaña Lotes. Si ya tiene campañas cargadas no se puede borrar: desactivalo."
-            columns={[
-              { key: "nombre", label: "Lote / campo", type: "text", upper: true },
-              { key: "area_id", label: "Área", type: "select", options: opts(op.areas) },
-              { key: "activo", label: "Activo", type: "bool" },
-            ]} />
-        )}
+        {tab === "localidades" && <InsLocalidades />}
       </div>
     </NavBar>
   );
