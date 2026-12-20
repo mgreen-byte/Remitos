@@ -8,7 +8,8 @@ import { confirmar } from "@/lib/confirmar";
 import { supabase } from "@/lib/supabaseClient";
 import { friendlyError } from "@/lib/util";
 
-const inp = "border border-stone-300 rounded px-2 py-1.5 text-sm w-full bg-white";
+const inp = "border border-stone-300 rounded px-2 py-2 md:py-1.5 text-[16px] md:text-sm w-full bg-white"; // 16px en celular: evita el zoom al tocar
+const alEditor = () => setTimeout(() => document.getElementById("ins-editor")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
 const btnP = "px-3 py-1.5 rounded-md bg-emerald-700 text-white text-[13.5px] font-medium disabled:opacity-50";
 const btnS = "px-3 py-1.5 rounded-md border border-stone-300 text-[13.5px] bg-white hover:bg-stone-50 disabled:opacity-50";
 const num = (v) => Number(String(v ?? "").replace(",", "."));
@@ -162,7 +163,7 @@ export function InsCampos() {
   const [loteEd, setLoteEd] = useState(null);
   const [guardando, setGuardando] = useState(false);
 
-  const abrirCampo = (c) => { setMsg(""); setOk(""); setLoteEd(null); setCampoEd(c ? { id: c.id, nombre: c.nombre, areas: c.areas || [], activo: c.activo } : { id: null, nombre: "", areas: L.area ? [L.area] : [], activo: true }); };
+  const abrirCampo = (c) => { alEditor(); setMsg(""); setOk(""); setLoteEd(null); setCampoEd(c ? { id: c.id, nombre: c.nombre, areas: c.areas || [], activo: c.activo } : { id: null, nombre: "", areas: L.area ? [L.area] : [], activo: true }); };
   const guardarCampo = async () => {
     setMsg(""); setGuardando(true);
     const { error } = await supabase.rpc("ins_guardar_campo", { p: { ...campoEd, tipo: "campo" } });
@@ -173,7 +174,7 @@ export function InsCampos() {
   };
 
   const abrirLote = (campo, lote, ver) => {
-    setMsg(""); setOk(""); setCampoEd(null);
+    alEditor(); setMsg(""); setOk(""); setCampoEd(null);
     setLoteEd({ campo, lote_id: lote?.id || null, lote_nombre: lote?.nombre || "", ...(ver ? versionDe(ver) : versionVacia(m, camp)), imputaciones: ver ? (ver.imputaciones || []).map((i) => ({ ...i, porcentaje: String(i.porcentaje).replace(".", ",") })) : [filaImp()] });
   };
   const setL = (k, v) => setLoteEd((e) => ({ ...e, [k]: v }));
@@ -200,7 +201,7 @@ export function InsCampos() {
       <Barra {...L} nuevo={() => abrirCampo(null)} nuevoTxt="+ Nuevo campo" />
 
       {campoEd && (
-        <div className="rounded-lg border border-emerald-300 bg-white p-4 space-y-3">
+        <div id="ins-editor" className="rounded-lg border border-emerald-300 bg-white p-4 space-y-3 scroll-mt-20">
           <div className="font-semibold text-stone-900">{campoEd.id ? "Editar campo" : "Nuevo campo"}</div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Campo label="Nombre del campo"><input value={campoEd.nombre} onChange={(e) => setCampoEd((x) => ({ ...x, nombre: e.target.value.toUpperCase() }))} placeholder="LA ESPERANZA" className={inp} /></Campo>
@@ -212,7 +213,7 @@ export function InsCampos() {
       )}
 
       {loteEd && (
-        <div className="rounded-lg border border-emerald-300 bg-white p-4 space-y-3">
+        <div id="ins-editor" className="rounded-lg border border-emerald-300 bg-white p-4 space-y-3 scroll-mt-20">
           <div className="font-semibold text-stone-900">{loteEd.lote_id ? "Lote" : "Nuevo lote"} · campo {loteEd.campo.nombre}</div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Campo label="Nombre del lote"><input value={loteEd.lote_nombre} onChange={(e) => setL("lote_nombre", e.target.value.toUpperCase())} placeholder="LOTE 7" className={inp} /></Campo>
@@ -257,11 +258,30 @@ export function InsCampos() {
               <span className="font-semibold text-stone-900">{c.nombre}</span>
               {!c.activo && <span className="text-[12px] text-stone-500">(inactivo)</span>}
               {(c.areas || []).map((a) => <span key={a} className="text-[11.5px] px-2 py-0.5 rounded bg-stone-200 text-stone-700">{nom("areas", a)}</span>)}
-              <span className="ml-auto text-[13px] text-stone-500">{fmt(ha)} ha en {nom("campanias", camp)}</span>
+              <span className="ml-auto text-[13px] text-stone-500 w-full md:w-auto">{fmt(ha)} ha en {nom("campanias", camp)}</span>
               <button onClick={() => abrirCampo(c)} className="px-2 py-1 text-xs border border-stone-300 rounded bg-white hover:bg-stone-50">Editar campo</button>
               <button onClick={() => abrirLote(c, null, null)} className="px-2 py-1 text-xs rounded bg-emerald-700 text-white">+ Lote</button>
             </div>
-            <div className="overflow-x-auto">
+            {/* Celular: una tarjeta por lote */}
+            <div className="md:hidden divide-y divide-stone-100">
+              {!filas.length && <div className="px-3 py-3 text-[13.5px] text-stone-400">Todavía no tiene lotes.</div>}
+              {filas.map(({ l, v }) => (
+                <button key={l.id} onClick={() => abrirLote(c, l, v)} className={`w-full text-left px-3 py-3 active:bg-stone-50 ${v && !v.activo ? "text-stone-400" : ""}`}>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-[15px]">{l.nombre}</span>
+                    {v && !v.activo && <span className="text-[12px]">(inactivo)</span>}
+                    <span className="ml-auto text-[13px] text-emerald-700 font-medium">{v ? "Editar ›" : "Cargar ›"}</span>
+                  </div>
+                  {v ? (
+                    <>
+                      <div className="text-[13.5px] text-stone-700 mt-0.5">{nom("cultivos", v.cultivo_id)} · {fmt(v.superficie_ha)} ha · {nom("subs", v.subsidiaria_id)}</div>
+                      <div className="text-[12.5px] text-stone-500 mt-0.5">{(v.imputaciones || []).map((i) => `${nom("deps", i.departamento_id)} / ${nom("clases", i.clase_id)} ${fmt(i.porcentaje)} %`).join(" · ") || "—"}</div>
+                    </>
+                  ) : <div className="text-[13px] text-amber-700 mt-0.5">Sin datos en la campaña {nom("campanias", camp)}</div>}
+                </button>
+              ))}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-[13.5px]">
                 <thead className="text-left text-stone-500"><tr><th className="px-3 py-1.5 font-medium">Lote</th><th className="px-3 py-1.5 font-medium">Cultivo</th><th className="px-3 py-1.5 font-medium text-right">Ha</th><th className="px-3 py-1.5 font-medium">Subsidiaria</th><th className="px-3 py-1.5 font-medium">Reparto (departamento / clase)</th><th className="px-3 py-1.5 font-medium">Activo</th><th /></tr></thead>
                 <tbody className="divide-y divide-stone-100">
@@ -300,7 +320,7 @@ export function InsLocalidades() {
   const regla = (cultivo) => m.reglas.find((r) => r.cultivo_id === cultivo);
 
   const abrir = (c) => {
-    setMsg(""); setOk("");
+    alEditor(); setMsg(""); setOk("");
     const v = c ? (c.lotes || []).flatMap((l) => l.versiones || []).find((x) => x.campania_id === camp) : null;
     setEd({ campo_id: c?.id || null, nombre: c?.nombre || "", areas: c?.areas || (L.area ? [L.area] : []), campo_activo: c ? c.activo : true, ...(v ? versionDe(v) : versionVacia(m, camp)) });
   };
@@ -324,7 +344,7 @@ export function InsLocalidades() {
       <Barra {...L} nuevo={() => abrir(null)} nuevoTxt="+ Nueva localidad" />
 
       {ed && (
-        <div className="rounded-lg border border-emerald-300 bg-white p-4 space-y-3">
+        <div id="ins-editor" className="rounded-lg border border-emerald-300 bg-white p-4 space-y-3 scroll-mt-20">
           <div className="font-semibold text-stone-900">{ed.campo_id ? "Editar localidad" : "Nueva localidad"}</div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Campo label="Localidad"><input value={ed.nombre} onChange={(e) => set("nombre", e.target.value.toUpperCase())} placeholder="VENADO TUERTO" className={inp} /></Campo>
@@ -337,7 +357,27 @@ export function InsLocalidades() {
         </div>
       )}
 
-      <div className="bg-white rounded-lg border border-stone-200 overflow-x-auto">
+      {/* Celular: una tarjeta por localidad */}
+      <div className="md:hidden bg-white rounded-lg border border-stone-200 divide-y divide-stone-100">
+        {lista === null ? <div className="px-3 py-6 text-center text-stone-400 text-[13.5px]">Cargando…</div> : !vis.length ? <div className="px-3 py-6 text-center text-stone-400 text-[13.5px]">No hay localidades cargadas{L.area || L.busca ? " con ese filtro" : ""}.</div> : vis.map((c) => {
+          const v = (c.lotes || []).flatMap((l) => l.versiones || []).find((x) => x.campania_id === camp);
+          const r = v && regla(v.cultivo_id);
+          return (
+            <button key={c.id} onClick={() => abrir(c)} className={`w-full text-left px-3 py-3 active:bg-stone-50 ${!c.activo || (v && !v.activo) ? "text-stone-400" : ""}`}>
+              <div className="flex items-center gap-2"><span className="font-semibold text-[15px]">{c.nombre}</span><span className="ml-auto text-[13px] text-emerald-700 font-medium">{v ? "Editar ›" : "Cargar ›"}</span></div>
+              <div className="text-[12.5px] text-stone-500">{(c.areas || []).map((a) => nom("areas", a)).join(" · ")}</div>
+              {v ? (
+                <>
+                  <div className="text-[13.5px] text-stone-700 mt-0.5">{nom("cultivos", v.cultivo_id)} · {fmt(v.superficie_ha)} ha · {nom("subs", v.subsidiaria_id)}</div>
+                  <div className={`text-[12.5px] mt-0.5 ${r ? "text-stone-500" : "text-amber-700"}`}>{r ? `${nom("deps", r.departamento_id)} / ${nom("clases", r.clase_id)}` : "Falta la imputación del cultivo"}</div>
+                </>
+              ) : <div className="text-[13px] text-amber-700 mt-0.5">Sin datos en la campaña {nom("campanias", camp)}</div>}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="hidden md:block bg-white rounded-lg border border-stone-200 overflow-x-auto">
         <table className="w-full text-[13.5px]">
           <thead className="bg-stone-50 text-left text-stone-500"><tr><th className="px-3 py-2 font-medium">Localidad</th><th className="px-3 py-2 font-medium">Áreas</th><th className="px-3 py-2 font-medium">Cultivo</th><th className="px-3 py-2 font-medium text-right">Ha</th><th className="px-3 py-2 font-medium">Subsidiaria</th><th className="px-3 py-2 font-medium">Imputación</th><th className="px-3 py-2 font-medium">Activa</th><th /></tr></thead>
           <tbody className="divide-y divide-stone-100">

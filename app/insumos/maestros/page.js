@@ -31,6 +31,8 @@ function Maestros({ profile }) {
   const router = useRouter();
   const tab = TABS.some(([id]) => id === params.get("tab")) ? params.get("tab") : "areas";
   const irA = (id) => router.replace(`/insumos/maestros?tab=${id}`, { scroll: false });
+  // En el celular las pestañas se deslizan: muestra la elegida
+  useEffect(() => { document.querySelector("[data-tab-activo]")?.scrollIntoView({ inline: "center", block: "nearest" }); }, [tab]);
   const [op, setOp] = useState({ areas: [], categorias: [], cultivos: [] });
   const [importando, setImportando] = useState(false);
   const [vInsumos, setVInsumos] = useState(0); // recarga la tabla de insumos después de importar
@@ -48,9 +50,9 @@ function Maestros({ profile }) {
     <NavBar profile={profile}>
       <div className="max-w-6xl mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-4">
         <h1 className="text-[22px] font-semibold text-stone-900">Maestros · Insumos agronómicos</h1>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex gap-1.5 overflow-x-auto md:flex-wrap -mx-3 px-3 md:mx-0 md:px-0 pb-1 [scrollbar-width:none]">
           {TABS.map(([id, t]) => (
-            <button key={id} onClick={() => irA(id)} className={`px-3 py-1.5 rounded-md text-[13.5px] font-medium border ${tab === id ? "bg-emerald-700 text-white border-emerald-700" : "bg-white text-stone-700 border-stone-300 hover:bg-stone-50"}`}>{t}</button>
+            <button key={id} onClick={() => irA(id)} data-tab-activo={tab === id ? "" : undefined} className={`shrink-0 whitespace-nowrap px-3 py-2 md:py-1.5 rounded-md text-[13.5px] font-medium border ${tab === id ? "bg-emerald-700 text-white border-emerald-700" : "bg-white text-stone-700 border-stone-300 hover:bg-stone-50"}`}>{t}</button>
           ))}
         </div>
 
