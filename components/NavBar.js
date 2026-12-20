@@ -10,7 +10,7 @@ import { ultimoCambioInterno } from "@/lib/pedidosInternos";
 import { RUBROS, useRubro } from "@/lib/rubro";
 import { INSTRUCTIVO_DE_ROL, ayudaVista, marcarAyudaVista } from "@/lib/instructivos";
 import { observarTablas } from "@/lib/tablaMovil";
-import { menuDe } from "@/lib/menu";
+import { menuDe, menuInsumosDe, cambiaModulo } from "@/lib/menu";
 import { usePvAuto, pvTexto } from "@/lib/pvAuto";
 
 const ICONOS = {
@@ -44,6 +44,17 @@ function Icono({ d }) {
   );
 }
 
+// Administración y Logística: pasa del módulo Logística al de Insumos agronómicos y viceversa
+function SelectorModulo({ enInsumos, className = "", grande }) {
+  const cls = (activo) => `flex-1 text-center ${grande ? "py-2 text-[14px]" : "py-1 text-[12px]"} font-medium ${activo ? "bg-emerald-600 text-white" : "text-stone-300 hover:bg-ink-700 hover:text-white"}`;
+  return (
+    <div className={`${className} rounded-md overflow-hidden border border-ink-700`}>
+      <Link href="/inicio" className={cls(!enInsumos)}>Logística</Link>
+      <Link href="/insumos" className={cls(enInsumos)}>Insumos</Link>
+    </div>
+  );
+}
+
 // "Ver como": cierra la sesión del usuario en esta pestaña (no toca la del administrador) y la cierra.
 async function salirVerComo() {
   try { await apiUsuarios("ver_como_fin"); } catch {}
@@ -58,7 +69,14 @@ export default function NavBar({ profile, children }) {
   const pathname = usePathname();
   const router = useRouter();
 
-  const pvAuto = usePvAuto(!["transportista", "solicitante"].includes(profile?.rol));
+  const pvAuto = usePvAuto(!["transportista", "solicitante", "insumos"].includes(profile?.rol));
+  // Módulo Insumos agronómicos: sus pantallas están bajo /insumos (los usuarios "insumos" solo ven ese módulo)
+  const enInsumos = profile?.rol === "insumos" || (pathname || "").startsWith("/insumos");
+  const [insArea, setInsArea] = useState("");
+  useEffect(() => {
+    if (profile?.rol !== "insumos" || !profile.ins_area_id) return;
+    supabase.from("ins_areas").select("nombre").eq("id", profile.ins_area_id).maybeSingle().then(({ data }) => setInsArea(data?.nombre || ""));
+  }, [profile?.rol, profile?.ins_area_id]);
   const [menu, setMenu] = useState(false); // menú desplegable del celular
   const [pendientes, setPendientes] = useState(0);
   const [avisoTal, setAvisoTal] = useState(0);
@@ -107,7 +125,7 @@ export default function NavBar({ profile, children }) {
   useEffect(() => { try { setPlegado(localStorage.getItem("menuPlegado") === "1"); } catch {} }, []);
   const alternarMenu = () => setPlegado((v) => { try { localStorage.setItem("menuPlegado", v ? "0" : "1"); } catch {} return !v; });
   useEffect(() => {
-    if (!profile) return;
+    if (!profile || profile.rol === "insumos") return;
     if (profile.rol === "transportista") {
       // Portal: pedidos que esperan algo del transporte (responder o cargar la unidad)
       supabase.rpc("mis_pedidos").then(({ data }) => setAvisoPu((data || []).filter((x) => x.orden.estado !== "cancelada" && !x.pedido.salida_at && (x.pedido.estado === "asignado" || (x.pedido.estado === "aceptado" && !x.pedido.unidad_at && !x.orden.chasis))).length));
@@ -172,12 +190,12 @@ export default function NavBar({ profile, children }) {
   }, [profile, pathname]);
 
   const rol = profile?.rol;
-  const items = menuDe(profile);
+  const items = enInsumos ? menuInsumosDe(profile) : menuDe(profile);
   // Sugerencias: para todos los usuarios, al final del menú (lleva la pantalla desde donde se abrió).
   const hrefDe = (href) => (href === "/sugerencias" && pathname !== "/sugerencias" ? `/sugerencias?desde=${encodeURIComponent(pathname || "")}` : href);
-  if (rol) items.push(["/ayuda", "Instructivo", "ayuda"], ["/sugerencias", "Sugerencias", "sugerencias"]);
+  if (rol) items.push(...(enInsumos ? [] : [["/ayuda", "Instructivo", "ayuda"]]), ["/sugerencias", "Sugerencias", "sugerencias"]);
   // Secciones del menú (solo títulos; los permisos de cada entrada no cambian).
-  const GRUPO = { "/inicio": "Operación", "/generar": "Operación", "/ordenes": "Operación", "/pedidos": "Operación", "/mis-pedidos": "Operación", "/mis-viajes": "Operación", "/departamentos": "Operación", "/solicitudes": "Operación", "/pedido-interno": "Operación", "/traslados": "Operación", "/historial": "Operación", "/conformes": "Operación", "/stock": "Stock", "/intermedio": "Stock", "/calidad": "Stock", "/talonarios": "Fiscal", "/cot": "Fiscal", "/despachos": "Análisis", "/movimientos": "Análisis", "/graneles": "Análisis", "/calculadora": "Análisis", "/comparativo": "Análisis", "/reportes": "Análisis", "/sugerencias": "Ayuda", "/ayuda": "Ayuda" };
+  const GRUPO = { "/inicio": "Operación", "/generar": "Operación", "/ordenes": "Operación", "/pedidos": "Operación", "/mis-pedidos": "Operación", "/mis-viajes": "Operación", "/departamentos": "Operación", "/solicitudes": "Operación", "/pedido-interno": "Operación", "/traslados": "Operación", "/historial": "Operación", "/conformes": "Operación", "/stock": "Stock", "/intermedio": "Stock", "/calidad": "Stock", "/talonarios": "Fiscal", "/cot": "Fiscal", "/despachos": "Análisis", "/movimientos": "Análisis", "/graneles": "Análisis", "/calculadora": "Análisis", "/comparativo": "Análisis", "/reportes": "Análisis", "/sugerencias": "Ayuda", "/ayuda": "Ayuda", "/insumos": "Operación", "/insumos/maestros": "Configuración" };
   const ORDEN_GRUPOS = ["Operación", "Stock", "Fiscal", "Análisis", "Configuración", "Ayuda"];
   const grupoDe = (href) => GRUPO[href] || "Configuración";
   const secciones = ORDEN_GRUPOS.map((g) => [g, items.filter((it) => grupoDe(it[0]) === g)]).filter(([, its]) => its.length);
@@ -196,7 +214,12 @@ export default function NavBar({ profile, children }) {
       </div>
     </div>
   );
-  const franjaPlanta = profile?.rol === "transportista" ? (
+  const ROL_INS = { operario: "Operario", encargado: "Encargado", supervisor: "Supervisor" };
+  const franjaPlanta = enInsumos ? (
+    <div className="no-print bg-lime-800 text-white px-4 md:px-6 py-1.5 text-[13px]">
+      Insumos agronómicos · {profile?.rol === "insumos" ? `${ROL_INS[profile.ins_rol] || "Sin rol en el módulo"} · ${insArea ? `Área ${insArea}` : "sin área asignada"}` : "Logística / Administración"} · {profile?.nombre}
+    </div>
+  ) : profile?.rol === "transportista" ? (
     <div className="no-print bg-stone-700 text-white px-4 md:px-6 py-1.5 text-[13px]">Portal de transporte · {profile.nombre}</div>
   ) : profile?.rol === "solicitante" ? (
     <div className="no-print bg-stone-700 text-white px-4 md:px-6 py-1.5 text-[13px]">Pedidos de unidad · {area ? `Área ${area}` : "sin área asignada"} · {profile.nombre}</div>
@@ -225,7 +248,7 @@ export default function NavBar({ profile, children }) {
 
   const titulo = (items.find(([href]) => href === pathname) || [])[1] || "";
   const hayAvisos = pendientes + avisoCot + avisoTal + avisoConf + avisoOc + avisoPu > 0;
-  const rolTxt = profile?.rol === "consulta" ? "Solo vista" : profile?.rol === "logistica" ? "Logística" : profile?.planta ? profile.planta.nombre : profile?.rol === "admin" ? "Administrador" : "Sin planta";
+  const rolTxt = profile?.rol === "insumos" ? `Insumos · ${ROL_INS[profile.ins_rol] || "sin rol"}${insArea ? ` · ${insArea}` : ""}` : profile?.rol === "consulta" ? "Solo vista" : profile?.rol === "logistica" ? "Logística" : profile?.planta ? profile.planta.nombre : profile?.rol === "admin" ? "Administrador" : "Sin planta";
 
   const logout = async () => {
     if (VER_COMO) return salirVerComo();
@@ -252,7 +275,8 @@ export default function NavBar({ profile, children }) {
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{plegado ? <path d="M9 6l6 6-6 6" /> : <path d="M15 6l-6 6 6 6" />}</svg>
             </button>
           </div>
-          <div className={`hidden text-[12px] text-emerald-300 mt-2 ${plegado ? "" : "md:block"}`}>Despacho y Stock</div>
+          <div className={`hidden text-[12px] text-emerald-300 mt-2 ${plegado ? "" : "md:block"}`}>{enInsumos ? "Insumos agronómicos" : "Despacho y Stock"}</div>
+          {cambiaModulo(profile) && !plegado && <SelectorModulo enInsumos={enInsumos} className="hidden md:flex mt-3" />}
         </div>
         <div className="md:hidden flex-1 flex items-center justify-end gap-3 pr-3 min-w-0">
           <span className="text-[14px] font-medium text-white truncate">{titulo}</span>
@@ -313,7 +337,7 @@ export default function NavBar({ profile, children }) {
         )}
         <div className={`hidden ${plegado ? "" : "md:block"} px-5 py-4 border-t border-ink-700 text-[13px]`}>
           <div className="font-medium text-white truncate">{profile?.nombre}</div>
-          <div className="text-stone-400 text-[12px] mb-2">{profile?.rol === "consulta" ? "Solo vista" : profile?.rol === "logistica" ? "Logística" : profile?.planta ? profile.planta.nombre : profile?.rol === "admin" ? "Administrador" : "Sin planta"}</div>
+          <div className="text-stone-400 text-[12px] mb-2">{rolTxt}</div>
           <div className="flex flex-wrap gap-x-3 gap-y-1">
             <button onClick={logout} className="text-emerald-300 hover:text-white text-[12.5px]">
               Cerrar sesión
@@ -332,6 +356,7 @@ export default function NavBar({ profile, children }) {
                 </div>
                 <button onClick={() => setMenu(false)} aria-label="Cerrar menú" className="p-2 text-stone-300 text-2xl leading-none">×</button>
               </div>
+              {cambiaModulo(profile) && <SelectorModulo enInsumos={enInsumos} className="flex mx-4 mt-3" grande />}
               <nav className="flex-1 p-2 space-y-1">
                 {secciones.map(([g, its]) => (
                   <div key={g}>

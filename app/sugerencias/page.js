@@ -11,7 +11,7 @@ import { friendlyError, norm } from "@/lib/util";
 
 export default function SugerenciasPage() {
   return (
-    <AuthGuard roles={["admin", "logistica", "consulta", "operador", "solicitante", "transportista"]}>
+    <AuthGuard roles={["admin", "logistica", "consulta", "operador", "solicitante", "transportista", "insumos"]}>
       {(profile) => <Suspense fallback={null}><Sugerencias profile={profile} /></Suspense>}
     </AuthGuard>
   );

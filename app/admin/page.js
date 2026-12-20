@@ -47,10 +47,12 @@ function AdminInner({ profile }) {
   const [plantas, setPlantas] = useState([]);
   const [transportes, setTransportes] = useState([]);
   const [verUsuarios, setVerUsuarios] = useState(0);
+  const [insAreas, setInsAreas] = useState([]); // áreas del módulo Insumos agronómicos
 
   useEffect(() => {
     supabase.from("plantas").select("id, nombre").order("nombre").then(({ data }) => setPlantas(data || []));
     supabase.from("areas").select("id, nombre").order("nombre").then(({ data }) => setAreas(data || []));
+    supabase.from("ins_areas").select("id, nombre").order("nombre").then(({ data }) => setInsAreas(data || []));
     supabase.from("listas_contables").select("id, nombre").eq("lista", "departamento").eq("activo", true).order("nombre").then(({ data }) => setDepartamentos(data || []));
     supabase.from("listas_contables").select("id, lista, nombre").order("nombre").then(({ data }) => setListasC(data || []));
     supabase.from("transportistas").select("id, nombre, portal").order("nombre").then(({ data }) => setTransportes((data || []).sort((a, b) => Number(b.portal) - Number(a.portal) || a.nombre.localeCompare(b.nombre))));
@@ -109,12 +111,14 @@ function AdminInner({ profile }) {
             help={
               <>
                 Para crear un usuario nuevo o ponerle una clave nueva, usá “Acceso” (arriba). Después aparece acá y le asignás rol, planta y permisos.
-                Despacho de planta: emite remitos y trabaja en su planta. Solo vista: ve todas las plantas y descarga a Excel, pero no reimprime ni modifica nada (no necesita planta). Solicitante: usuario de otra área que pide unidades (movimientos internos); elegí su Área. Ve “Nuevo pedido” y los pedidos de su área; si además le tildás departamentos, ve todos los pedidos internos cargados a esos departamentos (de cualquier área) con su costo. Transportista (portal): usuario de una empresa de transporte; solo ve “Mis pedidos” (tildá el transporte o los transportes que maneja). Administrador: todo. “Otras plantas habilitadas”: si un usuario de despacho trabaja en más de una planta (por ejemplo, el mismo depósito con soja de MS Technologies y maíz de Stine), tildalas acá y va a poder cambiar de planta desde el menú.
+                Despacho de planta: emite remitos y trabaja en su planta. Solo vista: ve todas las plantas y descarga a Excel, pero no reimprime ni modifica nada (no necesita planta). Solicitante: usuario de otra área que pide unidades (movimientos internos); elegí su Área. Ve “Nuevo pedido” y los pedidos de su área; si además le tildás departamentos, ve todos los pedidos internos cargados a esos departamentos (de cualquier área) con su costo. Transportista (portal): usuario de una empresa de transporte; solo ve “Mis pedidos” (tildá el transporte o los transportes que maneja). Insumos agronómicos: usuario que solo usa ese módulo; elegí su Área en Insumos y su Rol en Insumos (operario, encargado o supervisor). Administrador y Logística ven el módulo entero. Administrador: todo. “Otras plantas habilitadas”: si un usuario de despacho trabaja en más de una planta (por ejemplo, el mismo depósito con soja de MS Technologies y maíz de Stine), tildalas acá y va a poder cambiar de planta desde el menú.
               </>
             }
             columns={[
               { key: "nombre", label: "Nombre", type: "text", upper: true },
-              { key: "rol", label: "Rol", type: "select", options: [{ value: "operador", label: "Despacho de planta" }, { value: "consulta", label: "Solo vista (con planta: solo esa planta)" }, { value: "logistica", label: "Logística" }, { value: "admin", label: "Administrador" }, { value: "transportista", label: "Transportista (portal)" }, { value: "solicitante", label: "Solicitante (pide unidades)" }] },
+              { key: "rol", label: "Rol", type: "select", options: [{ value: "operador", label: "Despacho de planta" }, { value: "consulta", label: "Solo vista (con planta: solo esa planta)" }, { value: "logistica", label: "Logística" }, { value: "admin", label: "Administrador" }, { value: "transportista", label: "Transportista (portal)" }, { value: "solicitante", label: "Solicitante (pide unidades)" }, { value: "insumos", label: "Insumos agronómicos (solo ese módulo)" }] },
+              { key: "ins_area_id", label: "Área en Insumos (solo rol Insumos)", type: "select", nullable: true, options: insAreas.map((a) => ({ value: a.id, label: a.nombre })) },
+              { key: "ins_rol", label: "Rol en Insumos", type: "select", nullable: true, options: [{ value: "operario", label: "Operario" }, { value: "encargado", label: "Encargado" }, { value: "supervisor", label: "Supervisor" }] },
               { key: "area_id", label: "Área (solo rol Solicitante)", type: "select", nullable: true, options: areas.map((a) => ({ value: a.id, label: a.nombre })) },
               { key: "departamentos_ver", label: "Además ve los departamentos (solo rol Solicitante: encargado)", type: "multi", options: departamentos.map((d) => ({ value: d.id, label: d.nombre })) },
               { key: "solo_lectura", label: "Solo vista (no modifica nada)", type: "bool" },

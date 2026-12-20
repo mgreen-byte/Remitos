@@ -55,8 +55,13 @@ export default function AuthGuard({ children, adminOnly, roles }) {
         router.replace("/solicitudes");
         return;
       }
+      // Usuarios del módulo Insumos agronómicos: solo ese módulo
+      if (profile.rol === "insumos" && !(roles && roles.includes("insumos"))) {
+        router.replace("/insumos");
+        return;
+      }
       if ((adminOnly && profile.rol !== "admin") || (roles && !roles.includes(profile.rol))) {
-        router.replace(profile.rol === "transportista" ? "/mis-pedidos" : profile.rol === "solicitante" ? "/solicitudes" : profile.rol === "consulta" || profile.rol === "logistica" ? "/inicio" : "/generar");
+        router.replace(profile.rol === "transportista" ? "/mis-pedidos" : profile.rol === "solicitante" ? "/solicitudes" : profile.rol === "insumos" ? "/insumos" : profile.rol === "consulta" || profile.rol === "logistica" ? "/inicio" : "/generar");
         return;
       }
       // Solo vista con planta asignada: ve únicamente lo de esa planta (como un despacho, sin modificar nada)
