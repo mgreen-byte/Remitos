@@ -21,6 +21,7 @@ import NavBar from "@/components/NavBar";
 import { supabase } from "@/lib/supabaseClient";
 import { fmtNum, fmtFecha, friendlyError, PROVINCIAS, norm, up, esConsignacion, esBuenosAires } from "@/lib/util";
 import { parseOrdenDeCarga } from "@/lib/parseOrdenDeCarga";
+import { traerPaginas } from "@/lib/traerPaginas";
 import { esTraslado, armarTraslado } from "@/lib/trasladoExcel";
 import { normalizarGps } from "@/lib/qr";
 import { armarLineas, lineasParaGuardar } from "@/lib/ordenesCarga";
@@ -101,7 +102,8 @@ function OrdenesInner({ profile }) {
     setCargando(true);
     const [o, l, p, pl] = await Promise.all([
       supabase.from("ordenes_carga").select("*, transportista:transportistas(nombre, cuit), chofer:choferes(nombre, dni, telefono)").order("created_at", { ascending: false }).limit(300),
-      supabase.from("v_ordenes_lineas_saldo").select("*").order("cliente").limit(5000),
+      // Todas las líneas (son más de 1000: Supabase corta en 1000 sin avisar, por eso de a páginas)
+      traerPaginas(() => supabase.from("v_ordenes_lineas_saldo").select("*").order("cliente").order("id")),
       supabase.from("productos").select("*").eq("activo", true).order("nombre"),
       supabase.from("plantas").select("*").eq("activa", true).order("nombre"),
     ]);
@@ -496,7 +498,7 @@ function OrdenesInner({ profile }) {
       supabase.from("remito_items")
         .select("id, cantidad, lote_texto, precinto, producto_id, remito:remitos!inner(id, punto_venta, numero, orden_carga, orden_id, estado, planta_id)")
         .is("orden_linea_id", null).not("producto_id", "is", null).not("remito.orden_carga", "is", null).not("remito.estado", "in", "(anulado,rechazado)").limit(300),
-      supabase.from("v_ordenes_lineas_saldo").select("id, orden_numero, cliente, producto_id, lote_texto, planta_id, saldo, cantidad").gt("saldo", 0).limit(1000),
+      traerPaginas(() => supabase.from("v_ordenes_lineas_saldo").select("id, orden_numero, cliente, producto_id, lote_texto, planta_id, saldo, cantidad").gt("saldo", 0).order("id")),
     ]);
     if (it.error || ln.error) return setMsg({ tipo: "error", texto: friendlyError(it.error || ln.error) });
     const lineas = ln.data || [];
