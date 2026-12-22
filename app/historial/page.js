@@ -331,7 +331,7 @@ function HistorialInner({ profile }) {
       <div className="max-w-[1700px] mx-auto px-3 py-4 sm:p-6 space-y-4 no-print">
         <h1 className="text-lg font-semibold">Historial de remitos</h1>
         <div className="panel p-3 sm:p-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end [&>*]:min-w-0 max-sm:[&_input]:!w-full max-sm:[&_select]:w-full">
-          <input value={f.texto} onChange={(e) => setF({ ...f, texto: e.target.value })} onKeyDown={(e) => e.key === "Enter" && buscar()} placeholder="Cliente, número, chofer, transporte, COT, orden…" className={`col-span-2 ${inputCls} flex-1 min-w-[200px]`} />
+          <input value={f.texto} onChange={(e) => setF({ ...f, texto: e.target.value })} onKeyDown={(e) => e.key === "Enter" && buscar()} placeholder="Cliente, número, chofer, transporte, COT, orden…" className={`col-span-2 ${inputCls} sm:flex-[1_1_320px] sm:!min-w-[280px]`} />
           <input value={f.lote} onChange={(e) => setF({ ...f, lote: e.target.value })} onKeyDown={(e) => e.key === "Enter" && buscar()} placeholder="Lote" className={`${inputCls} w-32`} />
           <input value={f.precinto} onChange={(e) => setF({ ...f, precinto: e.target.value })} onKeyDown={(e) => e.key === "Enter" && buscar()} placeholder="Precinto" className={`${inputCls} w-32`} />
           <select value={f.estado} onChange={(e) => setF({ ...f, estado: e.target.value })} className={inputCls}>
