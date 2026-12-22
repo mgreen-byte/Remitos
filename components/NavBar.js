@@ -305,22 +305,22 @@ export default function NavBar({ profile, children }) {
                   (icono === "traslados" && pendientes > 0) || (icono === "cot" && avisoCot > 0) || (icono === "talonarios" && avisoTal > 0) || (icono === "conformes" && avisoConf > 0) || (icono === "ordenes" && avisoOc > 0) || (icono === "pedidos" && avisoPu > 0) ? <span className="absolute top-1 right-2 w-2 h-2 rounded-full bg-amber-400" /> : null
                 ) : label}
                 {!plegado && icono === "traslados" && pendientes > 0 && (
-                  <span className="ml-auto text-[11px] font-semibold bg-amber-400 text-ink-900 rounded-full px-1.5 min-w-[18px] text-center">{pendientes}</span>
+                  <span className="ml-auto inline-flex items-center justify-center h-[18px] min-w-[18px] px-1.5 leading-none tabular-nums text-[11px] font-semibold bg-amber-400 text-ink-900 rounded-full">{pendientes}</span>
                 )}
                 {!plegado && icono === "cot" && avisoCot > 0 && (
-                  <span className="ml-auto text-[11px] font-semibold bg-amber-400 text-ink-900 rounded-full px-1.5 min-w-[18px] text-center">{avisoCot}</span>
+                  <span className="ml-auto inline-flex items-center justify-center h-[18px] min-w-[18px] px-1.5 leading-none tabular-nums text-[11px] font-semibold bg-amber-400 text-ink-900 rounded-full">{avisoCot}</span>
                 )}
                 {!plegado && icono === "pedidos" && avisoPu > 0 && (
-                  <span className="ml-auto text-[11px] font-semibold bg-amber-400 text-ink-900 rounded-full px-1.5 min-w-[18px] text-center" title="Órdenes sin transporte asignado o rechazadas">{avisoPu}</span>
+                  <span className="ml-auto inline-flex items-center justify-center h-[18px] min-w-[18px] px-1.5 leading-none tabular-nums text-[11px] font-semibold bg-amber-400 text-ink-900 rounded-full" title="Órdenes sin transporte asignado o rechazadas">{avisoPu}</span>
                 )}
                 {!plegado && icono === "ordenes" && avisoOc > 0 && (
-                  <span className="ml-auto text-[11px] font-semibold bg-amber-400 text-ink-900 rounded-full px-1.5 min-w-[18px] text-center" title="Órdenes activas con saldo pendiente de remitir">{avisoOc}</span>
+                  <span className="ml-auto inline-flex items-center justify-center h-[18px] min-w-[18px] px-1.5 leading-none tabular-nums text-[11px] font-semibold bg-amber-400 text-ink-900 rounded-full" title="Órdenes activas con saldo pendiente de remitir">{avisoOc}</span>
                 )}
                 {!plegado && icono === "conformes" && avisoConf > 0 && (
-                  <span className="ml-auto text-[11px] font-semibold bg-amber-400 text-ink-900 rounded-full px-1.5 min-w-[18px] text-center">{avisoConf}</span>
+                  <span className="ml-auto inline-flex items-center justify-center h-[18px] min-w-[18px] px-1.5 leading-none tabular-nums text-[11px] font-semibold bg-amber-400 text-ink-900 rounded-full">{avisoConf}</span>
                 )}
                 {!plegado && icono === "talonarios" && avisoTal > 0 && (
-                  <span className="ml-auto text-[11px] font-semibold bg-amber-400 text-ink-900 rounded-full px-1.5 min-w-[18px] text-center">{avisoTal}</span>
+                  <span className="ml-auto inline-flex items-center justify-center h-[18px] min-w-[18px] px-1.5 leading-none tabular-nums text-[11px] font-semibold bg-amber-400 text-ink-900 rounded-full">{avisoTal}</span>
                 )}
               </Link>
             );
@@ -367,7 +367,7 @@ export default function NavBar({ profile, children }) {
                     <Link key={href} href={hrefDe(href)} className={`flex items-center gap-3 px-4 py-3.5 rounded-md text-[16px] font-medium ${pathname === href ? "bg-emerald-600 text-white" : "text-stone-200 active:bg-ink-700"}`}>
                       <Icono d={ICONOS[icono]} />
                       {label}
-                      {n > 0 && <span className="ml-auto text-[12px] font-semibold bg-amber-400 text-ink-900 rounded-full px-2 min-w-[20px] text-center">{n}</span>}
+                      {n > 0 && <span className="ml-auto inline-flex items-center justify-center h-[20px] min-w-[20px] px-1.5 leading-none tabular-nums text-[12px] font-semibold bg-amber-400 text-ink-900 rounded-full">{n}</span>}
                     </Link>
                   );
                 })}
