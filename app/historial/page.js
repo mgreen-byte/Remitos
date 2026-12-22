@@ -10,6 +10,7 @@ import NavBar from "@/components/NavBar";
 import RemitoConCopias, { SelectorCopias, useCopias } from "@/components/CopiasImpresion";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
+import { traerPaginas } from "@/lib/traerPaginas";
 import { CALIBRACION_DEFAULT } from "@/lib/fieldCoords";
 import { useRubro, plantaPasa } from "@/lib/rubro";
 import { fmtNum, fmtFecha, friendlyError, observacionesImpresas, ordenCargaImpresa, cotAtrasado } from "@/lib/util";
@@ -86,7 +87,7 @@ function HistorialInner({ profile }) {
       ids = ids ? ids.filter((x) => ids2.includes(x)) : ids2;
     }
     // Remitos con COT pendiente (soja, destino o planta en Buenos Aires, sin COT cargado).
-    const { data: pv } = await supabase.from("v_cot_pendientes").select("remito_id, created_at").limit(5000);
+    const { data: pv } = await traerPaginas(() => supabase.from("v_cot_pendientes").select("remito_id, created_at").order("remito_id"));
     const mapa = {};
     (pv || []).forEach((x) => (mapa[x.remito_id] = x.created_at));
     setPend(mapa);

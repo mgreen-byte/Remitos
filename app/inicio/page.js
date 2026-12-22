@@ -6,6 +6,7 @@ import AuthGuard from "@/components/AuthGuard";
 import NavBar from "@/components/NavBar";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
+import { traerPaginas } from "@/lib/traerPaginas";
 import { calKey, traerDatosLotes } from "@/lib/calidad";
 import { useRubro, plantaPasa } from "@/lib/rubro";
 import { fmtNum, fmtFecha, norm, cotAtrasado, nombreConPresentacion } from "@/lib/util";
@@ -60,7 +61,7 @@ function InicioInner({ profile }) {
     const { data: pl } = await supabase.from("plantas").select("id, nombre, punto_venta, despacha").eq("activa", true).order("nombre");
     const { data: tr } = await supabase.from("v_stock_en_transito").select("*").order("fecha", { ascending: false });
     setTransito(tr || []);
-    const { data: cp } = await supabase.from("v_cot_pendientes").select("remito_id, planta, created_at").limit(5000);
+    const { data: cp } = await traerPaginas(() => supabase.from("v_cot_pendientes").select("remito_id, planta, created_at").order("remito_id"));
     setCotPend(cp || []);
     setDatosLotes(await traerDatosLotes(supabase));
     if (profile.rol === "admin") {

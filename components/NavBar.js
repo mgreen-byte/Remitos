@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { supabase, VER_COMO, verComoInfo } from "@/lib/supabaseClient";
+import { traerPaginas } from "@/lib/traerPaginas";
 import { apiUsuarios } from "@/lib/usuarios";
 import { PEDIDOS_DESDE } from "@/lib/pedidosPortal";
 import { ultimoCambioInterno } from "@/lib/pedidosInternos";
@@ -143,10 +144,10 @@ export default function NavBar({ profile, children }) {
     // Pedidos de unidad: órdenes activas sin transporte asignado o rechazadas + internos por confirmar / sin transporte / rechazados
     if (profile.rol === "admin" || profile.rol === "logistica") {
       Promise.all([
-        supabase.from("ordenes_carga").select("id").eq("estado", "activa").eq("retira_cliente", false).is("pedido_desestimado_at", null).gte("created_at", PEDIDOS_DESDE).limit(3000),
-        supabase.from("pedidos_unidad").select("orden_id, interno_id, estado").limit(5000),
-        supabase.from("pedidos_internos").select("id, estado").in("estado", ["pendiente", "confirmado"]).limit(3000),
-        supabase.from("v_ordenes_lineas_saldo").select("orden_id").gt("saldo", 0).limit(20000),
+        traerPaginas(() => supabase.from("ordenes_carga").select("id").eq("estado", "activa").eq("retira_cliente", false).is("pedido_desestimado_at", null).gte("created_at", PEDIDOS_DESDE).order("id")),
+        traerPaginas(() => supabase.from("pedidos_unidad").select("orden_id, interno_id, estado").order("id")),
+        traerPaginas(() => supabase.from("pedidos_internos").select("id, estado").in("estado", ["pendiente", "confirmado"]).order("id")),
+        traerPaginas(() => supabase.from("v_ordenes_lineas_saldo").select("orden_id").gt("saldo", 0).order("id")),
       ]).then(([o, p, pi, cs]) => {
         if (o.error || p.error) return;
         const est = Object.fromEntries((p.data || []).map((x) => [x.orden_id || x.interno_id, x.estado]));
@@ -178,9 +179,8 @@ export default function NavBar({ profile, children }) {
     }
     // Órdenes de carga activas con algo pendiente de remitir (la planta: las que tienen renglones suyos)
     if (!dePlanta || profile.planta?.id) {
-      let qo = supabase.from("v_ordenes_lineas_saldo").select("orden_id").eq("orden_estado", "activa").gt("saldo", 0).limit(5000);
-      if (dePlanta) qo = qo.eq("planta_id", profile.planta.id);
-      qo.then(({ data, error }) => setAvisoOc(error ? 0 : new Set((data || []).map((x) => x.orden_id)).size));
+      const qo = () => { let q = supabase.from("v_ordenes_lineas_saldo").select("orden_id").eq("orden_estado", "activa").gt("saldo", 0).order("id"); if (dePlanta) q = q.eq("planta_id", profile.planta.id); return q; };
+      traerPaginas(qo).then(({ data, error }) => setAvisoOc(error ? 0 : new Set((data || []).map((x) => x.orden_id)).size));
     }
     // Talonarios: la planta ve los que faltan confirmar; el admin, las pérdidas reportadas.
     let qt = supabase.from("talonarios").select("id", { count: "exact", head: true }).eq("estado", "activo");

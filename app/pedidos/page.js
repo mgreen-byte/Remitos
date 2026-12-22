@@ -20,6 +20,7 @@ import ParadasExtraOrden from "@/components/ParadasExtraOrden";
 import { agrupar, usePlegados, usePref, CabeceraGrupo, BarraGrupos } from "@/components/GruposPlegables";
 import { ccAvisos } from "@/components/AvisoOrden";
 import { supabase } from "@/lib/supabaseClient";
+import { traerPaginas } from "@/lib/traerPaginas";
 import { traerTodo } from "@/lib/despachos";
 import { fmtFecha, fmtNum, friendlyError, norm, urlBase } from "@/lib/util";
 import { estadoInterno, nombrePunto, lugarTexto, cargaTexto, horaTexto, correoSolicitante, correoPlantaInterno } from "@/lib/pedidosInternos";
@@ -77,8 +78,8 @@ function Pedidos({ profile }) {
 
   const cargar = useCallback(async () => {
     const [o, p, t, pl, pr, pi] = await Promise.all([
-      supabase.from("ordenes_carga").select("*, transportista:transportistas(nombre, cuit), chofer:choferes(nombre, dni, telefono)").eq("estado", "activa").gte("created_at", PEDIDOS_DESDE).order("fecha_carga", { ascending: true, nullsFirst: false }).limit(1000),
-      supabase.from("pedidos_unidad").select("*").limit(5000),
+      traerPaginas(() => supabase.from("ordenes_carga").select("*, transportista:transportistas(nombre, cuit), chofer:choferes(nombre, dni, telefono)").eq("estado", "activa").gte("created_at", PEDIDOS_DESDE).order("fecha_carga", { ascending: true, nullsFirst: false }).order("id")),
+      traerPaginas(() => supabase.from("pedidos_unidad").select("*").order("id")),
       supabase.from("transportistas").select("id, nombre, cuit, portal, correos_aviso").order("nombre"),
       supabase.from("plantas").select("*").order("nombre"),
       supabase.from("productos").select("id, kg_por_unidad"),
@@ -99,13 +100,13 @@ function Pedidos({ profile }) {
     setLineas(ls);
     setPedidos(Object.fromEntries((p.data || []).filter((x) => x.orden_id).map((x) => [x.orden_id, x])));
     setTransportes(t.data || []);
-    supabase.from("entrega_conformes").select("id, pedido_id, path, nombre, tipo, created_at, subido_por, subido_por_nombre, parada, parada_nombre").order("created_at").limit(5000).then(({ data: ce, error: ee }) => {
+    traerPaginas(() => supabase.from("entrega_conformes").select("id, pedido_id, path, nombre, tipo, created_at, subido_por, subido_por_nombre, parada, parada_nombre").order("created_at").order("id")).then(({ data: ce, error: ee }) => {
       if (ee) return;
       const m = {};
       for (const c of ce || []) (m[c.pedido_id] ||= []).push(c);
       setConfEnt(m);
     });
-    supabase.from("viaje_marcas").select("pedido_id, parada, parada_nombre, tipo, evento, at, por_nombre, lat, lng").order("at").limit(10000).then(({ data: vm, error: ev }) => {
+    traerPaginas(() => supabase.from("viaje_marcas").select("pedido_id, parada, parada_nombre, tipo, evento, at, por_nombre, lat, lng").order("at").order("id")).then(({ data: vm, error: ev }) => {
       if (ev) return;
       const m = {};
       for (const x of vm || []) (m[x.pedido_id] ||= []).push(x);
@@ -124,7 +125,7 @@ function Pedidos({ profile }) {
     if (profile.rol !== "admin") return;
     const [{ data: tl }, { data: md }] = await Promise.all([
       supabase.from("listas_contables").select("id, nombre, activo").eq("lista", "tipo_movimiento").order("nombre"),
-      supabase.from("movimiento_datos").select("mov_k, mov_id, tipo_movimiento_id").in("mov_k", ["o", "i"]).not("tipo_movimiento_id", "is", null).limit(10000),
+      traerPaginas(() => supabase.from("movimiento_datos").select("mov_k, mov_id, tipo_movimiento_id").in("mov_k", ["o", "i"]).not("tipo_movimiento_id", "is", null).order("mov_k").order("mov_id")),
     ]);
     setTiposMov((tl || []).filter((x) => x.activo !== false));
     setMovTipo(Object.fromEntries((md || []).map((x) => [`${x.mov_k}:${x.mov_id}`, x.tipo_movimiento_id])));

@@ -121,7 +121,7 @@ function OrdenesInner({ profile }) {
   // Transporte asignado por Logística (la planta lo ve apenas se asigna, antes de que cargue la unidad)
   const [transAsig, setTransAsig] = useState({});
   const cargarTransAsig = async () => {
-    const { data, error } = await supabase.from("pedidos_unidad").select("orden_id, estado, unidad_at, transportista:transportistas(nombre)").not("orden_id", "is", null).in("estado", ["asignado", "aceptado"]).limit(3000);
+    const { data, error } = await traerPaginas(() => supabase.from("pedidos_unidad").select("orden_id, estado, unidad_at, transportista:transportistas(nombre)").not("orden_id", "is", null).in("estado", ["asignado", "aceptado"]).order("id"));
     if (error) return;
     setTransAsig(Object.fromEntries((data || []).map((x) => [x.orden_id, x])));
     cargarViajes(supabase).then(setViajes);
@@ -136,7 +136,7 @@ function OrdenesInner({ profile }) {
   // Último aviso por correo de cada orden y planta (para el chip "sin avisar / cambió")
   const [avisos, setAvisos] = useState({});
   const cargarAvisos = async () => {
-    const { data, error } = await supabase.from("orden_avisos").select("orden_id, planta_id, firma, created_at").order("created_at", { ascending: false }).limit(3000);
+    const { data, error } = await traerPaginas(() => supabase.from("orden_avisos").select("orden_id, planta_id, firma, created_at").order("created_at", { ascending: false }).order("id"));
     if (error) return;
     const m = {};
     for (const a of data || []) { const k = `${a.orden_id}|${a.planta_id}`; if (!m[k]) m[k] = a; }
@@ -169,7 +169,7 @@ function OrdenesInner({ profile }) {
   // Remitos sin conforme de salida, por orden (para el aviso y para no cerrar).
   const [faltaConf, setFaltaConf] = useState({});
   const cargarFaltaConf = async () => {
-    const { data, error } = await supabase.from("v_remitos_sin_conforme").select("id, ordenes").limit(2000);
+    const { data, error } = await traerPaginas(() => supabase.from("v_remitos_sin_conforme").select("id, ordenes").order("id"));
     if (error) return;
     const m = {};
     for (const r of data || []) for (const id of r.ordenes || []) m[id] = (m[id] || 0) + 1;
