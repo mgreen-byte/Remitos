@@ -1235,6 +1235,8 @@ function OrdenesInner({ profile }) {
                       {o.estado === "anulada" && (
                         <div className="text-[12.5px] text-red-700 bg-red-50 border border-red-200 rounded p-2">Anulada por {o.anulada_por_nombre} el {new Date(o.anulada_at).toLocaleString("es-AR")}. Motivo: {o.motivo_anulacion}</div>
                       )}
+                      {/* Pedido de unidad (órdenes y traslados) */}
+                      {pedidoUnidad === o.id && <PedidoUnidad orden={o} lineas={lineasDe[o.id] || ls} plantas={plantas} productos={productos} onCerrar={() => setPedidoUnidad(null)} />}
                       {o.modalidad === "traslado" ? (
                         <>
                           <div className="overflow-x-auto">
@@ -1328,7 +1330,6 @@ function OrdenesInner({ profile }) {
                         </>
                       ) : (
                         <>
-                      {pedidoUnidad === o.id && <PedidoUnidad orden={o} lineas={lineasDe[o.id] || ls} plantas={plantas} productos={productos} onCerrar={() => setPedidoUnidad(null)} />}
                       {/* Despachar: un botón por cliente y destino con saldo; abre Nuevo remito con todo precargado */}
                       {(esAdmin || (profile.rol === "operador" && miPlanta)) && o.estado === "activa" && (() => {
                         const m = new Map();
