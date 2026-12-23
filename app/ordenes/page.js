@@ -1164,6 +1164,11 @@ function OrdenesInner({ profile }) {
                         🚚 {[o.transportista?.nombre, o.chasis || o.chofer?.nombre].filter(Boolean).join(" · ")}
                       </span>
                     )}
+                    {o.retira_cliente && o.estado !== "anulada" && !(o.chasis || o.chofer?.nombre) && (
+                      <span className="text-[11px] font-semibold border rounded px-1.5 py-0.5 bg-teal-600 text-white border-teal-700" title="El cliente retira con su camión: no hace falta pedir unidad">
+                        🙋 Retira el cliente
+                      </span>
+                    )}
                     {faltaConf[o.id] > 0 && o.estado !== "anulada" && (
                       <span className="text-[11px] font-medium border rounded px-1.5 py-0.5 bg-amber-50 text-amber-800 border-amber-300" title={`${faltaConf[o.id]} remito(s) de esta orden sin conforme de salida`}>
                         📎 falta conforme de salida
