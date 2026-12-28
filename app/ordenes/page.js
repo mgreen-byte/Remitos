@@ -1228,7 +1228,7 @@ function OrdenesInner({ profile }) {
                         />
                       )}
                       {poderAdmin && o.estado === "activa" && new Date(o.created_at) >= new Date(PEDIDOS_DESDE) && (
-                        <AsignacionPedido orden={o} lineas={ls} plantas={plantas} profile={profile} onCambio={cargar} conTitulo />
+                        <AsignacionPedido orden={o} viaje={viajes[`o:${o.id}`] || null} lineas={ls} plantas={plantas} profile={profile} onCambio={cargar} conTitulo />
                       )}
                       {o.estado !== "anulada" && <TransporteOrden orden={o} puede={["admin", "logistica", "operador"].includes(profile.rol)} puedeHora={["admin", "logistica"].includes(profile.rol)} onCambio={cargar} />}
                       {o.estado !== "anulada" && ((o.paradas_extra || []).length > 0 || ["admin", "logistica"].includes(profile.rol)) && <div className="mt-2"><ParadasExtraOrden orden={o} plantas={plantas} puede={["admin", "logistica"].includes(profile.rol)} onCambio={cargar} /></div>}

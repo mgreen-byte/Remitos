@@ -112,7 +112,7 @@ export default function AsignacionPedido({ orden: ordenProp, interno = null, lin
     const m = interno
       ? correoTransporteInterno({ pi: interno, transporte: t, cc, usuario: profile.nombre, url: `${urlBase()}/mis-pedidos` })
       : correoPedido({ orden, lineas, plantas, transporte: t, cc, usuario: profile.nombre, url: `${urlBase()}/mis-pedidos` });
-    if (vjComp && m.cuerpo) m.cuerpo = `VIAJE COMPARTIDO: va en el mismo camión que ${vjComp.otros.join(", ")} (misma unidad).\n\n` + m.cuerpo;
+    if (vjComp && m.cuerpo) m.cuerpo = `VIAJE COMPARTIDO: este pedido va en el MISMO CAMIÓN que ${vjComp.otros.join(" y ")}. Es un solo equipo y un solo chofer para todos. En el portal aparecen juntos: respondan y carguen la unidad una sola vez y vale para todos.\n\n` + m.cuerpo;
     if (!m.para) return setMsg({ tipo: "error", texto: `${m.nombre || "El transporte"} no tiene correos cargados (Pedidos de unidad → “Transportes del portal”).` });
     if (web) window.open(urlOutlookWeb(m), "_blank"); else window.location.href = urlOutlookApp(m);
     if (interno) await supabase.rpc("marcar_interno_avisado", { p_id: orden.id, p_a: "transporte" });

@@ -200,13 +200,30 @@ function MisPedidos({ profile }) {
     }
     return [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
   }, [lista]);
+  const claveVj = (x) => (x.pedido.orden_id ? `o:${x.pedido.orden_id}` : `i:${x.pedido.interno_id}`);
+  // Unidades y kg de un pedido (lo pendiente; si ya está todo remitido, lo pedido)
+  const cargaDe = (x) => {
+    if (x.tipo === "interno") return { u: 0, kg: 0 };
+    const ls = lineasConDestino(x.orden, x.lineas, plantasD);
+    const base = ls.some((l) => Number(l.saldo) > 0) ? ls.filter((l) => Number(l.saldo) > 0) : ls;
+    return { u: base.reduce((a, l) => a + Number(l.cantidad || 0), 0), kg: base.reduce((a, l) => a + Number(l.kilos || 0), 0) };
+  };
   const ordenada = useMemo(() => {
     const num = (v) => String(v || "").replace(/\d+/g, (d) => d.padStart(8, "0"));
     const k = (x) => orden === "numero" ? num(x.orden.numero) : orden === "estado" ? `${PESO[est(x)]}${x.orden.fecha_carga || "9999"}` : orden === "transporte" ? `${x.transporte || ""}${x.orden.fecha_carga || "9999"}` : x.orden.fecha_carga || "9999";
     const out = [...lista].sort((a, b) => k(a).localeCompare(k(b)) || num(a.orden.numero).localeCompare(num(b.orden.numero)));
-    const f = orden === "carga_desc" ? out.reverse() : out;
-    return f.filter((x) => pasa(x, filtro));
-  }, [lista, orden, filtro]);
+    const f = (orden === "carga_desc" ? out.reverse() : out).filter((x) => pasa(x, filtro));
+    // Los pedidos de un mismo viaje (mismo camión) van juntos, donde aparece el primero
+    const res = [], usados = new Set();
+    for (const x of f) {
+      if (usados.has(x)) continue;
+      const vj = viajes[claveVj(x)];
+      const herm = vj ? f.filter((y) => viajes[claveVj(y)]?.viaje === vj.viaje) : [x];
+      herm.forEach((h) => { usados.add(h); res.push(h); });
+    }
+    return res;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lista, orden, filtro, viajes]);
   const [abiertos, setAbiertos] = useState(() => new Set());
   const abrir = (id) => setAbiertos((s0) => { const n = new Set(s0); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const ETQ_EST = { asignado: "Para responder", falta: "Falta la unidad", aceptado: "Programados", en_viaje: "En viaje", rechazado: "Rechazados", finalizado: "Entregados", cancelado: "Cancelados por Stine" };
@@ -317,8 +334,15 @@ function MisPedidos({ profile }) {
           {grupos.map((gr) => (
           <div key={gr.k || "todo"}>
           {gr.k && <CabeceraGrupo g={gr} plegado={pl.plegados.has(gr.k)} onClick={() => pl.alternar(gr.k)} />}
-          {!(gr.k && pl.plegados.has(gr.k)) && gr.xs.map((x) => {
+          {!(gr.k && pl.plegados.has(gr.k)) && gr.xs.map((x, ix) => {
             const { pedido: p, orden: o } = x;
+            // Viaje compartido: los pedidos del mismo camión van juntos; se responde y se carga la unidad en el primero
+            const vjX = viajes[claveVj(x)];
+            const herm = vjX ? gr.xs.filter((y) => viajes[claveVj(y)]?.viaje === vjX.viaje) : [];
+            const enViaje = herm.length > 1;
+            const lider = enViaje && herm[0] === x;
+            const seguidor = enViaje && !lider;
+            const ultimoVj = enViaje && herm[herm.length - 1] === x;
             const pi = x.tipo === "interno" ? x.interno : null;
             const ls = lineasConDestino(o, x.lineas, plantasD);
             const base = ls.some((l) => Number(l.saldo) > 0) ? ls.filter((l) => Number(l.saldo) > 0) : ls;
@@ -339,8 +363,17 @@ function MisPedidos({ profile }) {
             const hasta = pi ? nombrePunto(pi.descarga) + ((pi.paradas || []).length ? ` (+${pi.paradas.length} parada${pi.paradas.length > 1 ? "s" : ""})` : "") : (dest[0] || "—") + (dest.length > 1 ? ` +${dest.length - 1}` : "");
             const cargaCorta = pi ? cargaTexto(pi) : `${fmtNum(u)} u.${kg ? ` · ${fmtNum(Math.round(kg))} kg` : ""}`;
             const barra = e === "asignado" ? "border-l-amber-400" : e === "falta" ? "border-l-lime-500" : e === "aceptado" ? "border-l-emerald-500" : e === "en_viaje" ? "border-l-indigo-500" : e === "cancelado" ? "border-l-red-500" : "border-l-transparent";
+            const tot = lider ? herm.reduce((a, y) => { const c = cargaDe(y); return { u: a.u + c.u, kg: a.kg + c.kg }; }, { u: 0, kg: 0 }) : null;
             return (
-              <div key={p.id}>
+              <div key={p.id} className={enViaje ? `bg-indigo-50/40 ${ultimoVj ? "border-b-2 border-indigo-300" : ""}` : ""}>
+              {lider && (
+                <div className="border-t-2 border-indigo-300 bg-indigo-50 px-3 py-2">
+                  <div className="text-[14.5px] font-bold text-indigo-900">🚛 1 camión · {herm.length} órdenes: {herm.map((y) => y.orden.numero).join(" + ")}</div>
+                  <div className="text-[13px] text-indigo-900">Carga total: <b>{fmtNum(tot.u)} u.{tot.kg ? ` · ${fmtNum(Math.round(tot.kg))} kg` : ""}</b></div>
+                  <div className="text-[12.5px] text-indigo-800">Va todo en el mismo camión: un solo equipo y un solo chofer. Respondé y cargá la unidad en {o.numero} (la primera): vale para todas.</div>
+                  {vjX.otros.length + 1 > herm.length && <div className="text-[12px] text-amber-800">Hay {vjX.otros.length + 1 - herm.length} orden(es) más de este camión que no se ven con el filtro actual.</div>}
+                </div>
+              )}
               <div className={`border-b border-stone-100 border-l-4 ${barra} ${ab ? "bg-stone-50/70" : ""}`}>
                 <button type="button" onClick={() => abrir(p.id)} className="w-full text-left px-3 py-2.5 active:bg-stone-100 hover:bg-emerald-50/40 flex items-start gap-2">
                   <div className="flex-1 min-w-0">
@@ -349,7 +382,7 @@ function MisPedidos({ profile }) {
                       <span className={`text-[11px] font-medium rounded px-1.5 py-0.5 truncate ${etq[1]}`}>{etq[0]}</span>
                       {pi && <span className="shrink-0 text-[10.5px] rounded px-1 py-px bg-teal-100 text-teal-800">Interno</span>}
                       {o.modalidad === "traslado" && <span className="shrink-0 text-[10.5px] rounded px-1 py-px bg-violet-100 text-violet-800">Traslado</span>}
-                      {viajes[p.orden_id ? `o:${p.orden_id}` : `i:${p.interno_id}`] && <span title={tituloViaje(viajes[p.orden_id ? `o:${p.orden_id}` : `i:${p.interno_id}`]) + ". Lo que respondas o cargues en uno vale para todos."} className="shrink-0 text-[10.5px] rounded px-1 py-px bg-indigo-100 text-indigo-800 truncate">{textoViaje(viajes[p.orden_id ? `o:${p.orden_id}` : `i:${p.interno_id}`])}</span>}
+                      {!enViaje && viajes[p.orden_id ? `o:${p.orden_id}` : `i:${p.interno_id}`] && <span title={tituloViaje(viajes[p.orden_id ? `o:${p.orden_id}` : `i:${p.interno_id}`]) + ". Lo que respondas o cargues en uno vale para todos."} className="shrink-0 text-[10.5px] rounded px-1 py-px bg-indigo-100 text-indigo-800 truncate">{textoViaje(viajes[p.orden_id ? `o:${p.orden_id}` : `i:${p.interno_id}`])}</span>}
                       <span className={`ml-auto shrink-0 text-[13px] ${atras ? "text-red-700 font-semibold" : fc === hoy ? "text-emerald-700 font-semibold" : "text-stone-600"}`}>{fechaTxt}{pi ? horaTexto(pi) : ""}</span>
                     </div>
                     <div className="truncate text-[13.5px] text-stone-800 mt-0.5">{desde} <span className="text-stone-400">→</span> {hasta}</div>
@@ -393,12 +426,12 @@ function MisPedidos({ profile }) {
                 {p.salida_at && <div className="text-[12.5px] text-indigo-800">Salió {new Date(p.salida_at).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}{p.entrega_at ? ` · entregado ${new Date(p.entrega_at).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ""}</div>}
                 {!sv && !f && !cierre && ["aceptado", "en_viaje"].includes(e) && (
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {e === "aceptado" && <button disabled={guardando} onClick={() => viaje(p.id, "salida")} className="px-3 py-2 rounded-md bg-indigo-700 text-white text-[14px] font-medium disabled:opacity-60">Salí (en viaje)</button>}
+                    {e === "aceptado" && !seguidor && <button disabled={guardando} onClick={() => viaje(p.id, "salida")} className="px-3 py-2 rounded-md bg-indigo-700 text-white text-[14px] font-medium disabled:opacity-60">Salí (en viaje)</button>}
                     {e === "en_viaje" && <button disabled={guardando} onClick={() => (pi ? setCierre({ id: p.id, remito: pi.remito || "", cpe: pi.cpe || "", km: pi.km ?? "", kg_descargados: pi.kg_descargados ?? "" }) : viaje(p.id, "entrega"))} className="px-3 py-2 rounded-md bg-indigo-700 text-white text-[14px] font-medium disabled:opacity-60">Entregué</button>}
                     {e === "en_viaje" && <button disabled={guardando} onClick={() => viaje(p.id, "deshacer")} className="px-3 py-2 text-[13px] text-stone-500 underline">Deshacer “Salí”</button>}
                   </div>
                 )}
-                {!sv && !f && !cierre && ["aceptado", "en_viaje"].includes(e) && <LinkChofer pedidoId={p.id} numero={o.numero} fecha={o.fecha_carga} hora={pi ? pi.hora : o.hora_presentacion} chofer={o.chofer?.nombre} />}
+                {!sv && !f && !cierre && !seguidor && ["aceptado", "en_viaje"].includes(e) && <LinkChofer pedidoId={p.id} numero={o.numero} fecha={o.fecha_carga} hora={pi ? pi.hora : o.hora_presentacion} chofer={o.chofer?.nombre} />}
                 {!sv && (e === "en_viaje" || (e === "finalizado" && p.entrega_at && Date.now() - new Date(p.entrega_at).getTime() < 7 * 864e5)) && (e === "finalizado" || recordar === p.id || (confEnt[p.id] || []).length > 0) && (
                   <SubirConformeEntrega pedidoId={p.id} lista={confEnt[p.id] || []} recordar={recordar === p.id} onListo={cargar} onDespues={() => setRecordar(null)}
                     puedeBorrar={(c) => c.created_at && new Date(c.created_at).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }) === hoy} />
@@ -419,7 +452,9 @@ function MisPedidos({ profile }) {
                   </div>
                 )}
                 {sv && !cerrado && <button onClick={() => setVer(ver === p.id ? null : p.id)} className="px-1 text-[13px] text-sky-700 underline">{ver === p.id ? "Ocultar recorrido" : "Ver recorrido y carga"}</button>}
-                {!sv && !f && !cerrado && (
+                {seguidor && !cerrado && <div className="text-[13px] text-indigo-900 bg-indigo-50 border border-indigo-200 rounded px-2 py-1">Va en el mismo camión que {herm[0].orden.numero}: la respuesta, la unidad y el link del chofer se cargan ahí y valen para esta también.</div>}
+                {!sv && !f && !cerrado && seguidor && <button onClick={() => setVer(ver === p.id ? null : p.id)} className="px-1 text-[13px] text-sky-700 underline">{ver === p.id ? "Ocultar recorrido" : "Ver recorrido y carga"}</button>}
+                {!sv && !f && !cerrado && !seguidor && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     {p.estado !== "aceptado" && <button disabled={guardando} onClick={() => aceptar(x)} className="px-3 py-2 rounded-md bg-emerald-700 text-white text-[14px] font-medium disabled:opacity-60">Aceptar</button>}
                     <button onClick={() => abrirUnidad(x)} className={`px-3 py-2 rounded-md text-[14px] font-medium ${e === "falta" ? "bg-emerald-700 text-white" : "border border-emerald-600 text-emerald-800 bg-white"}`}>{e === "aceptado" ? "Cambiar la unidad" : p.estado === "aceptado" ? "Cargar la unidad" : "Aceptar y cargar la unidad"}</button>
