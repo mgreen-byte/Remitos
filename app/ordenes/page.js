@@ -1219,6 +1219,7 @@ function OrdenesInner({ profile }) {
                       {poderAdmin && o.estado !== "anulada" && (
                         <AvisoOrden
                           orden={o}
+                          viajeCon={viajes[`o:${o.id}`]?.otros || []}
                           lineas={ls}
                           plantas={plantas}
                           profile={profile}

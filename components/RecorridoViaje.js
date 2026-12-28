@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { coordsDe, kmTramos, linkRecorrido, urlMaps } from "@/lib/rutas";
 import { fmtNum, friendlyError } from "@/lib/util";
 import { detalleParada, cargaTexto } from "@/lib/pedidosInternos";
-import { armarViaje, ordenFinal, faltasViaje, segDeGrupo } from "@/lib/viaje";
+import { armarViaje, ordenFinal, faltasViaje, segDeGrupo, colorViaje } from "@/lib/viaje";
 import MarcaParada from "@/components/MarcaParada";
 
 const fmt = (n) => fmtNum(Math.round(Number(n) || 0));
@@ -126,7 +126,7 @@ export default function RecorridoViaje({ data, modo = "chofer", onMarcar, onFoto
                 <div className="space-y-1 pt-1">
                   {g.comps.map((c) => (
                     <div key={c.mi + c.clave} className="rounded border border-stone-200 bg-white/80 px-2 py-1">
-                      <div className="text-[12.5px]"><b>{c.numero}</b>{c.entregado ? <span className="text-emerald-700"> · ✓ entregado</span> : null}{!publico && <span className="text-stone-700"> · {detalleComp(c)}</span>}</div>
+                      <div className="text-[12.5px]"><b className={`inline-block rounded px-1.5 py-px mr-0.5 ${colorViaje(c.mi).cls}`}>{c.numero}</b>{c.entregado ? <span className="text-emerald-700"> · ✓ entregado</span> : null}{!publico && <span className="text-stone-700"> · {detalleComp(c)}</span>}</div>
                       {!publico && c.descarga && <TablaDescarga pa={c.descarga} />}
                     </div>
                   ))}

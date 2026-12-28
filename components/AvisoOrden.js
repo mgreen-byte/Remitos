@@ -11,7 +11,7 @@ export const ccAvisos = () => {
   return ccCache;
 };
 
-export default function AvisoOrden({ orden, lineas, plantas, profile, onCambio, descargarPdf }) {
+export default function AvisoOrden({ orden, lineas, plantas, profile, onCambio, descargarPdf, viajeCon = [] }) {
   const [avisos, setAvisos] = useState([]);
   const [cc, setCc] = useState("");
   const [msg, setMsg] = useState(null);
@@ -32,7 +32,7 @@ export default function AvisoOrden({ orden, lineas, plantas, profile, onCambio, 
     const planta = plantas.find((p) => p.id === pid) || { id: pid, nombre: "Planta" };
     const ls = esT ? lineas : lineas.filter((l) => l.planta_id === pid);
     const ultimo = avisos.find((a) => a.planta_id === pid) || null;
-    const m = armarAviso({ orden, lineas: ls, planta, cc, url, usuario: profile.nombre, anterior: ultimo, origen: plantas.find((p) => p.id === orden.planta_origen_id), destino: plantas.find((p) => p.id === orden.planta_destino_id), urlTraslados: typeof window !== "undefined" ? `${urlBase()}/traslados` : "" });
+    const m = armarAviso({ orden, lineas: ls, planta, cc, url, usuario: profile.nombre, anterior: ultimo, origen: plantas.find((p) => p.id === orden.planta_origen_id), destino: plantas.find((p) => p.id === orden.planta_destino_id), urlTraslados: typeof window !== "undefined" ? `${urlBase()}/traslados` : "", viajeCon });
     const estado = !ultimo ? "sin" : mismoAviso(ultimo.firma, orden, ls) ? "ok" : "cambio";
     return { planta, m, ultimo, estado };
   };

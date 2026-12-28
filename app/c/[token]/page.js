@@ -6,7 +6,8 @@ import { supabase } from "@/lib/supabaseClient";
 import { subirConforme, comprimirImagen } from "@/lib/conformes";
 import { registrarSW, esErrorRed, guardarDatos, leerDatos, encolar, pendientes, enviarPendientes, aplicarPendientes } from "@/lib/offline";
 import { confirmar } from "@/lib/confirmar";
-import { fmtFecha } from "@/lib/util";
+import { fmtFecha, fmtNum } from "@/lib/util";
+import { resumenMiembros, colorViaje } from "@/lib/viaje";
 import PedidoUnidad from "@/components/PedidoUnidad";
 import { ExtraChofer } from "@/components/PedidoExtra";
 import RecorridoInterno from "@/components/RecorridoInterno";
@@ -214,7 +215,22 @@ export default function ViajeChofer({ params }) {
           <h1 className="text-[18px] font-bold text-stone-900">{ms.map((m) => m.orden?.numero).join(" + ")}</h1>
           <span className={`text-[12px] font-medium rounded px-1.5 py-0.5 ${d.entregado ? "bg-stone-200 text-stone-700" : salida ? "bg-indigo-100 text-indigo-800" : "bg-emerald-100 text-emerald-800"}`}>{d.entregado ? "Entregado" : salida ? "En viaje" : "Programado"}</span>
         </div>
-        <div className="text-[13px] text-indigo-800">🔗 Viaje compartido: {ms.length} pedidos en el mismo camión.</div>
+        {/* Qué lleva el camión: un color por orden (el mismo color aparece en cada parada del recorrido) */}
+        <div className="rounded-md border-2 border-indigo-300 bg-indigo-50 p-2.5 space-y-1.5">
+          <div className="text-[14.5px] font-bold text-indigo-900">🚛 Este camión lleva {ms.length} órdenes</div>
+          {resumenMiembros(ms).map((r) => (
+            <div key={r.mi} className={`flex items-start gap-2 text-[13.5px] ${r.entregado ? "opacity-60" : ""}`}>
+              <span className={`shrink-0 rounded px-1.5 py-0.5 text-[12.5px] font-bold ${colorViaje(r.mi).cls}`}>{r.numero}</span>
+              <span className="min-w-0 text-stone-800">
+                {r.destinos.length ? <>para <b>{r.destinos.join(", ")}</b></> : null}
+                {r.unidades > 0 && <> · {fmtNum(Math.round(r.unidades))} u.</>}{r.kg > 0 && <> · {fmtNum(Math.round(r.kg))} kg</>}
+                {r.cargas.length > 0 && <span className="text-stone-500"> · carga en {r.cargas.join(", ")}</span>}
+                {r.entregado && <span className="text-emerald-700"> · ✓ entregado</span>}
+              </span>
+            </div>
+          ))}
+          <div className="text-[12.5px] text-indigo-800">En cada parada vas a ver con estos colores qué órdenes cargás o descargás ahí.</div>
+        </div>
         <div className="text-[15px]"><span className="text-stone-500">Carga:</span> <b>{fechas.length ? fechas.map((f) => fmtFecha(f)).join(" / ") : "a definir"}</b>{horas.length ? <> · presentarse <b>{horas[0]} hs</b></> : null}</div>
         <div className="text-[13.5px] text-stone-600">{[d.transporte, o1.chofer?.nombre, [o1.chasis, o1.acoplado].filter(Boolean).join(" / "), ms[0]?.pedido?.tipo_equipo || o1.tipo_unidad].filter(Boolean).join(" · ")}</div>
         {ms.filter((m) => m.orden?.observaciones_deposito).map((m) => <div key={m.mid} className="text-[13.5px] bg-sky-50 border border-sky-200 rounded px-2 py-1"><b>{m.orden.numero}:</b> {m.orden.observaciones_deposito}</div>)}

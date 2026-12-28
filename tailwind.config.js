@@ -2,7 +2,7 @@
 // MARCA (Brand Manual Stine 2023): colores y tipografías de toda la plataforma.
 // emerald = verde Stine · sky = azul Stine · amber = dorado · ink = verde oscuro (menú) · stone = grises cálidos.
 module.exports = {
-  content: ["./app/**/*.{js,jsx}", "./components/**/*.{js,jsx}"],
+  content: ["./app/**/*.{js,jsx}", "./components/**/*.{js,jsx}", "./lib/**/*.{js,jsx}"],
   theme: {
     extend: {
       // Tipografías del manual de marca Stine 2023: Montserrat (textos) y Oswald (títulos y subtítulos).
