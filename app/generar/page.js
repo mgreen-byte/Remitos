@@ -763,18 +763,6 @@ function GenerarInner({ profile }) {
   // Traslado entre depósitos propios: el destinatario es siempre la empresa de la planta de origen.
   const empresaTraslado = esTraslado && planta?.empresa ? empresas[planta.empresa] : null;
   const sinEmpresa = esTraslado && !!planta && !empresaTraslado;
-  // Destino interno (pedido interno o "STINE SEED ARGENTINA SRL (…)" / MS Technologies): el CUIT es el de la empresa que emite
-  const empresaPlanta = planta?.empresa ? empresas[planta.empresa] : null;
-  const destInterno = !esTraslado && (!!piSel || /^(STINE SEED ARGENTINA|MS TECHNOLOGIES)/i.test(String(remito.destinatario || "").trim()));
-  const empresaDest = /^STINE SEED ARGENTINA/i.test(String(remito.destinatario || "").trim()) ? empresas.stine
-    : /^MS TECHNOLOGIES/i.test(String(remito.destinatario || "").trim()) ? empresas.ms : empresaPlanta;
-  const cuitEmpresa = String(empresaDest?.cuit || "").replace(/\D/g, "");
-  useEffect(() => {
-    if (emitido || !destInterno || cuitEmpresa.length !== 11) return;
-    if (String(remito.cuit || "").replace(/\D/g, "")) return;
-    setRemito((r) => ({ ...r, cuit: cuitEmpresa }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [destInterno, cuitEmpresa, remito.cuit, emitido]);
   useEffect(() => {
     if (!esTraslado) return;
     setRemito((r) => ({
@@ -848,7 +836,7 @@ function GenerarInner({ profile }) {
     if (!cuitValido(remito.cuit))
       return String(remito.cuit || "").replace(/\D/g, "")
         ? "El CUIT/CUIL del destinatario no es válido: tienen que ser 11 dígitos y el último (verificador) tiene que coincidir. Revisalo."
-        : `Falta el CUIT/CUIL del destinatario (11 dígitos).${destInterno && cuitEmpresa.length !== 11 ? " Es un destino interno, pero tu planta no tiene empresa asignada: pedile al administrador que la complete en Administración → Plantas." : ""}`;
+        : "Falta el CUIT/CUIL del destinatario (11 dígitos).";
     if (retiraCliente && transpAtajo === "chofer" && String(remito.choferDni || "").replace(/\D/g, "").length !== 11)
       return "Retira el cliente: el transporte es el chofer, pero el chofer tiene solo DNI. Para el COT hace falta el CUIL (11 dígitos): cargalo en el chofer, o marcá que el transporte es el cliente.";
     if (retiraCliente && (!String(remito.transportista || "").trim() || String(remito.transpCuit || "").replace(/\D/g, "").length !== 11 || !String(remito.chofer || "").trim() || !String(remito.choferDni || "").replace(/\D/g, "") || !String(remito.chasis || "").trim()))
@@ -1377,7 +1365,6 @@ function GenerarInner({ profile }) {
                 <label className={lab}>CUIT</label>
                 <input value={remito.cuit} onChange={(e) => setRemito((r) => ({ ...r, cuit: up(e.target.value) }))} inputMode="numeric" className={`${inp} ${String(remito.cuit || "").replace(/\D/g, "") && !cuitValido(remito.cuit) ? "border-red-400 bg-red-50" : ""}`} disabled={esTraslado} />
                 {String(remito.cuit || "").replace(/\D/g, "") && !cuitValido(remito.cuit) && <div className="text-[12px] text-red-700 mt-0.5 no-print">CUIT/CUIL no válido (11 dígitos con verificador correcto).</div>}
-                {destInterno && cuitEmpresa && String(remito.cuit || "").replace(/\D/g, "") === cuitEmpresa && <div className="text-[12px] text-stone-500 mt-0.5 no-print">Destino interno: CUIT de {empresaDest?.nombre}.</div>}
               </div>
               <div className="md:col-span-2">
                 <label className={lab}>Domicilio</label>
